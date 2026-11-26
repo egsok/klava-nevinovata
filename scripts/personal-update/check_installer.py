@@ -96,6 +96,7 @@ def main():
     if not re.fullmatch(r"\d+\.\d+\.\d+-\d+", version):
         raise ValueError("Unexpected candidate version")
     (candidate,) = (temp / "candidate").rglob(f"klava-nevinovata_{version}_x64-setup.exe")
+    (msi,) = (temp / "candidate").rglob(f"klava-nevinovata_{version}_x64_en-US.msi")
     release = json.loads(output("gh", "release", "view", "--json", "tagName,assets"))
     base = release["tagName"]
     if not re.fullmatch(r"v\d+\.\d+\.\d+-\d+", base):
@@ -157,7 +158,9 @@ def main():
     verified = temp / "verified"
     verified.mkdir()
     shutil.copyfile(candidate, verified / candidate.name)
+    shutil.copyfile(msi, verified / msi.name)
     report = dict(version=version, commit=head, file=candidate.name, sha256=sha256(candidate),
+                  msi_file=msi.name, msi_sha256=sha256(msi),
                   base=base, base_commit=base_sha, base_sha256=sha256(old),
                   upstream_tag=upstream_tag, upstream_commit=upstream,
                   run_id=os.environ["GITHUB_RUN_ID"], attempt=os.environ["GITHUB_RUN_ATTEMPT"],

@@ -28,6 +28,9 @@ on:
         required: false
         type: boolean
         default: false
+      candidate-group:
+        type: string
+        default: ""
       sign-binaries:
         required: false
         type: boolean
@@ -506,7 +509,7 @@ jobs:
           releaseName: ${{ inputs.release-id && format('v{0}', steps.get-version.outputs.version) || '' }}
           releaseId: ${{ inputs.release-id }}
           assetNamePattern: ${{ steps.patch-release-name.outputs.platform }}
-          args: ${{ inputs.build-args }}
+          args: ${{ inputs.candidate-group != '' && format('--config {0}/scripts/personal-update/prebuild.tauri.conf.json', github.workspace) || '' }} ${{ inputs.build-args }}
 
       # tauri-action uploads release assets before returning. All AppImage
       # filtering therefore happens inside linuxdeploy above; this verifies the
@@ -843,7 +846,25 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.asset-prefix }}-${{ inputs.target }}
+          overwrite: ${{ inputs.asset-prefix == 'personal' }}
           path: |
             src-tauri/target/${{ inputs.target != '' && inputs.target != 'x86_64-pc-windows-msvc' && format('{0}/{1}', inputs.target, steps.build-profile.outputs.profile) || steps.build-profile.outputs.profile }}/bundle/msi/*.msi
             src-tauri/target/${{ inputs.target != '' && inputs.target != 'x86_64-pc-windows-msvc' && format('{0}/{1}', inputs.target, steps.build-profile.outputs.profile) || steps.build-profile.outputs.profile }}/bundle/nsis/*.exe
+          retention-days: 30
+
+      - name: Stage audited release packages
+        if: inputs.candidate-group != ''
+        env:
+          GROUP: ${{ inputs.candidate-group }}
+          TARGET: ${{ inputs.target }}
+        run: python3 scripts/release-packages.py stage "$GROUP" "$TARGET" "$RUNNER_TEMP/packages"
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.candidate-group != ''
+        with:
+          name: packages-${{ inputs.candidate-group }}
+          path: ${{ runner.temp }}/packages/*
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
           retention-days: 30

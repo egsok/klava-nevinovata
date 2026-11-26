@@ -1,6 +1,5 @@
 """Validate the tested installer, complete release payload and updater manifest."""
 
-import argparse
 import base64
 import hashlib
 import json
@@ -39,9 +38,9 @@ def check_source(pin):
             "Release must run on its version tag")
     subprocess.run(["git", "merge-base", "--is-ancestor", pin["commit"], "HEAD"], cwd=ROOT, check=True)
     allowed = {
-        ".github/verified-windows.json", ".github/workflows/release.yml",
+        ".github/verified-windows.json",
         "README.md", "README.ru.md", f"RELEASE-NOTES-v{version}.md", "docs/release-notes.md",
-        "scripts/check-release-notes.mjs", "scripts/verify-release.py",
+        "scripts/check-release-notes.mjs",
     }
     changes = subprocess.check_output(
         ["git", "diff", "--no-renames", "--name-only", "-z", pin["commit"], "HEAD"],
@@ -52,10 +51,14 @@ def check_source(pin):
 
 def check_candidate(directory, pin):
     receipt = read(directory / "verification.json")
-    require(all(receipt[key] == value for key, value in pin.items()), "Candidate receipt mismatch")
+    fields = ("version", "commit", "run_id", "attempt", "sha256", "msi_sha256")
+    require(all(receipt[key] == pin[key] for key in fields), "Candidate receipt mismatch")
     name = setup_name(pin["version"])
     require(receipt["file"] == name and digest(directory / name) == pin["sha256"],
             "Tested NSIS digest or name mismatch")
+    msi = routes(pin["version"])["windows-x86_64-msi"]
+    require(receipt["msi_file"] == msi and digest(directory / msi) == pin["msi_sha256"],
+            "Audited MSI digest or name mismatch")
 
 
 def routes(version):
@@ -75,7 +78,7 @@ def routes(version):
     }
 
 
-def check_manifest(directory, version, *, update_nsis=False):
+def check_manifest(directory, version):
     manifest = read(directory / "latest.json")
     require(manifest["version"].removeprefix("v") == version, "Wrong updater version")
     platforms = manifest["platforms"]
@@ -87,11 +90,7 @@ def check_manifest(directory, version, *, update_nsis=False):
         require(entry["url"] == url, f"Wrong updater URL for {platform}")
         signature = (directory / (name + ".sig")).read_text(encoding="ascii").strip()
         require(signature, f"Empty signature for {name}")
-        if update_nsis and platform == "windows-x86_64-nsis":
-            entry["signature"] = signature
         require(entry["signature"] == signature, f"Updater signature differs for {platform}")
-    if update_nsis:
-        (directory / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 def check_bundle(directory, version):
@@ -119,23 +118,5 @@ def check_uploaded(directory, pin, release):
     expected = {p.name: "sha256:" + digest(p) for p in directory.iterdir()}
     require(received == expected, "Uploaded asset digests differ from checked bundle")
     require(received[setup_name(pin["version"])] == "sha256:" + pin["sha256"], "NSIS digest changed")
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("step", choices=["source", "candidate", "replace-signature", "bundle", "uploaded"])
-    parser.add_argument("directory", nargs="?", type=Path)
-    parser.add_argument("--release", type=Path)
-    args = parser.parse_args()
-    pin = read(PIN)
-    if args.step == "source":
-        check_source(pin)
-    elif args.step == "candidate":
-        check_candidate(args.directory, pin)
-    elif args.step == "replace-signature":
-        require(digest(args.directory / setup_name(pin["version"])) == pin["sha256"], "NSIS digest changed")
-        check_manifest(args.directory, pin["version"], update_nsis=True)
-    elif args.step == "bundle":
-        check_bundle(args.directory, pin["version"])
-    else:
-        check_uploaded(args.directory, pin, read(args.release))
+    require(received[routes(pin["version"])["windows-x86_64-msi"]] == "sha256:" + pin["msi_sha256"],
+            "MSI digest changed")

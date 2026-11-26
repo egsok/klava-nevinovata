@@ -59,6 +59,9 @@ jobs:
       - name: Test keyboard utilities
         run: bun run test:keyboard
 
+      - name: Test release package promotion
+        run: python3 -B scripts/personal-update/test_release_packages.py
+
       - name: Run ESLint
         run: bun run lint
 

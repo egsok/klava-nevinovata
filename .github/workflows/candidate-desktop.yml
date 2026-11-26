@@ -1,0 +1,47 @@
+name: Candidate macOS and Linux
+
+on:
+  push:
+    branches: ["candidate/windows/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              platform: macos-26,
+              target: aarch64-apple-darwin,
+              args: "--target aarch64-apple-darwin",
+              group: mac-arm,
+            }
+          - {
+              platform: macos-latest,
+              target: x86_64-apple-darwin,
+              args: "--target x86_64-apple-darwin",
+              group: mac-intel,
+            }
+          - {
+              platform: ubuntu-22.04,
+              target: x86_64-unknown-linux-gnu,
+              args: "--bundles deb",
+              group: deb,
+            }
+          - {
+              platform: ubuntu-24.04,
+              target: x86_64-unknown-linux-gnu,
+              args: "--bundles appimage,rpm",
+              group: appimage-rpm,
+            }
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: ${{ matrix.platform }}
+      target: ${{ matrix.target }}
+      build-args: ${{ matrix.args }} -- --locked
+      candidate-group: ${{ matrix.group }}
+      ref: ${{ github.sha }}
+      no-cache: true
