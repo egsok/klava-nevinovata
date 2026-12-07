@@ -1,7 +1,10 @@
 /* klava-nevinovata Colors — two-ink print palette ("Нейросеть не виновата").
    Two inks only: magenta off the roller + deep violet on the second pass.
    Dark = the workshop's ink wall; light = a sheet of kraft paper. There is no
-   third ink — grays are tints of the paper/wall, not neutrals. */
+   third ink — grays are tints of the paper/wall, not neutrals.
+
+   Tokens using color-mix() need a precomputed copy in the @supports block at
+   the end; `bun run check:color-fallbacks` verifies it. */
 
 :root {
   /* Palette source of truth. Each themed color is defined once as a
@@ -202,4 +205,86 @@
   --color-demo-alu-lo: #2c1a72;
   --demo-wallpaper: var(--color-background);
   --demo-pill-shadow: 2px 2px 0 var(--color-state-soft);
+}
+
+/* No color-mix() in old WebKit (macOS 10.15–12): these tokens resolve to
+   transparent there, so they get precomputed values. Mixing with
+   `transparent` is the color at that alpha. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  :root {
+    /* Precomputed copies of every color-mix() token above, per theme. Mixing
+       with `transparent` is the color at that alpha. */
+    --light-color-ink-2: rgba(44, 26, 114, 0.6);
+    --light-color-border-soft: rgba(44, 26, 114, 0.16);
+    --light-color-border: rgba(44, 26, 114, 0.28);
+    --light-color-border-strong: rgba(44, 26, 114, 0.4);
+    --light-color-wash: rgba(58, 42, 122, 0.1);
+    --light-color-moss-wash: #d5c9c4;
+    --light-color-plum-pick: rgba(44, 26, 114, 0.6);
+    --light-color-plum-faint: rgba(44, 26, 114, 0.22);
+    --light-color-warning-wash: #d4c9bf;
+    --light-color-error-wash: #e3c6bc;
+    --dark-color-ink-2: rgba(221, 212, 189, 0.6);
+    --dark-color-border-soft: rgba(221, 212, 189, 0.16);
+    --dark-color-border: rgba(221, 212, 189, 0.28);
+    --dark-color-border-strong: rgba(221, 212, 189, 0.4);
+    --dark-color-wash: rgba(169, 158, 131, 0.1);
+    --dark-color-moss-wash: #2f2555;
+    --dark-color-plum-pick: rgba(221, 212, 189, 0.6);
+    --dark-color-plum-faint: rgba(221, 212, 189, 0.22);
+    --dark-color-warning-wash: #2f2555;
+    --dark-color-error-wash: #391949;
+
+    --color-ink-2: var(--light-color-ink-2);
+    --color-border-soft: var(--light-color-border-soft);
+    --color-border: var(--light-color-border);
+    --color-border-strong: var(--light-color-border-strong);
+    --color-wash: var(--light-color-wash);
+    --color-moss-wash: var(--light-color-moss-wash);
+    --color-plum-pick: var(--light-color-plum-pick);
+    --color-plum-faint: var(--light-color-plum-faint);
+    --color-warning-wash: var(--light-color-warning-wash);
+    --color-error-wash: var(--light-color-error-wash);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-ink-2: var(--dark-color-ink-2);
+      --color-border-soft: var(--dark-color-border-soft);
+      --color-border: var(--dark-color-border);
+      --color-border-strong: var(--dark-color-border-strong);
+      --color-wash: var(--dark-color-wash);
+      --color-moss-wash: var(--dark-color-moss-wash);
+      --color-plum-pick: var(--dark-color-plum-pick);
+      --color-plum-faint: var(--dark-color-plum-faint);
+      --color-warning-wash: var(--dark-color-warning-wash);
+      --color-error-wash: var(--dark-color-error-wash);
+    }
+  }
+
+  :root[data-theme="light"] {
+    --color-ink-2: var(--light-color-ink-2);
+    --color-border-soft: var(--light-color-border-soft);
+    --color-border: var(--light-color-border);
+    --color-border-strong: var(--light-color-border-strong);
+    --color-wash: var(--light-color-wash);
+    --color-moss-wash: var(--light-color-moss-wash);
+    --color-plum-pick: var(--light-color-plum-pick);
+    --color-plum-faint: var(--light-color-plum-faint);
+    --color-warning-wash: var(--light-color-warning-wash);
+    --color-error-wash: var(--light-color-error-wash);
+  }
+
+  :root[data-theme="dark"] {
+    --color-ink-2: var(--dark-color-ink-2);
+    --color-border-soft: var(--dark-color-border-soft);
+    --color-border: var(--dark-color-border);
+    --color-border-strong: var(--dark-color-border-strong);
+    --color-wash: var(--dark-color-wash);
+    --color-moss-wash: var(--dark-color-moss-wash);
+    --color-plum-pick: var(--dark-color-plum-pick);
+    --color-plum-faint: var(--dark-color-plum-faint);
+    --color-warning-wash: var(--dark-color-warning-wash);
+    --color-error-wash: var(--dark-color-error-wash);
+  }
 }

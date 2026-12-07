@@ -1547,8 +1547,8 @@ pub fn change_app_language_setting(app: AppHandle, language: String) -> Result<(
 pub fn change_show_tray_icon_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     settings::update_settings(&app, |s| s.show_tray_icon = enabled);
 
-    // Apply change immediately
-    tray::set_tray_visibility(&app, enabled);
+    // `--no-tray` keeps the icon hidden for this run.
+    tray::set_tray_visibility(&app, tray::tray_enabled_for(&app));
 
     Ok(())
 }

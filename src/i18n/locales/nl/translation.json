@@ -514,7 +514,8 @@
       },
       "startHidden": {
         "label": "Geminimaliseerd opstarten",
-        "description": "Start op de achtergrond in het systeemvak zonder het hoofdvenster te openen."
+        "description": "Starten zonder het venster te openen.",
+        "needsTray": "Vereist het pictogram in het systeemvak. Zonder pictogram wordt Handy afgesloten wanneer je het venster sluit."
       },
       "autostart": {
         "label": "Starten bij opstarten",
@@ -522,7 +523,8 @@
       },
       "showTrayIcon": {
         "label": "Pictogram in systeemvak tonen",
-        "description": "Toon het {{appName}}-pictogram in het systeemvak."
+        "description": "Het {{appName}}-pictogram in het systeemvak tonen. Als dit uit staat, wordt {{appName}} afgesloten wanneer je het venster sluit.",
+        "descriptionMacos": "Het {{appName}}-pictogram in de menubalk tonen. Als dit uit staat, blijft {{appName}} in het Dock."
       },
       "overlay": {
         "style": {

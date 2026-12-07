@@ -514,7 +514,8 @@
       },
       "startHidden": {
         "label": "Mulai dalam Keadaan Tersembunyi",
-        "description": "Jalankan ke baki sistem tanpa membuka jendela."
+        "description": "Jalankan tanpa membuka jendela.",
+        "needsTray": "Memerlukan ikon baki sistem. Tanpanya, menutup jendela akan menutup Handy."
       },
       "autostart": {
         "label": "Jalankan saat Komputer Dinyalakan",
@@ -522,7 +523,8 @@
       },
       "showTrayIcon": {
         "label": "Tampilkan Ikon Baki Sistem",
-        "description": "Tampilkan ikon {{appName}} di baki sistem."
+        "description": "Tampilkan ikon {{appName}} di baki sistem. Jika nonaktif, menutup jendela akan menutup {{appName}}.",
+        "descriptionMacos": "Tampilkan ikon {{appName}} di bar menu. Jika nonaktif, {{appName}} tetap ada di Dock."
       },
       "overlay": {
         "style": {

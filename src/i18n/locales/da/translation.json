@@ -514,7 +514,8 @@
       },
       "startHidden": {
         "label": "Start skjult",
-        "description": "Vis på meddelelsesområdet uden at åbne vinduet."
+        "description": "Start uden at åbne vinduet.",
+        "needsTray": "Kræver ikonet i systembakken. Uden det afslutter Handy, når vinduet lukkes."
       },
       "autostart": {
         "label": "Start ved opstart",
@@ -522,7 +523,8 @@
       },
       "showTrayIcon": {
         "label": "Vis proceslinjeikon",
-        "description": "Vis {{appName}}-ikonet i meddelelsesområdet."
+        "description": "Vis {{appName}}-ikonet i systembakken. Når det er slået fra, afslutter {{appName}}, når vinduet lukkes.",
+        "descriptionMacos": "Vis {{appName}}-ikonet i menulinjen. Når det er slået fra, bliver {{appName}} i Dock."
       },
       "overlay": {
         "style": {

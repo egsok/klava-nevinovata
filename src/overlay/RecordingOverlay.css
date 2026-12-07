@@ -33,6 +33,16 @@
   --ov-base-h: 40px; /* control-row height (.sbase) */
   --ov-cap-max-h: 64px; /* max height of the scrolling live-text region */
 }
+
+/* No color-mix() in old WebKit; see the fallback in theme.css. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  /* The overlay sheet keeps one face in both themes, so one copy covers all. */
+  :root {
+    /* Opaque instead of 98%: looks the same. */
+    --s-surface: #f2ecdc;
+    --s-accent-soft: rgba(184, 18, 97, 0.16); /* #b81261 at 16% */
+  }
+}
 /* ============================================================
    Unified overlay stage — one fixed, transparent container shared by the compact
    pill and the Live panel (both render the same `.scard` base). The card is
