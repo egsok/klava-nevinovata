@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Khởi động ẩn",
         "description": "Khởi động mà không mở cửa sổ.",
-        "needsTray": "Cần biểu tượng khay hệ thống. Nếu không có, đóng cửa sổ sẽ thoát Handy."
+        "needsTray": "Cần biểu tượng khay hệ thống. Nếu không có, đóng cửa sổ sẽ thoát {{appName}}."
       },
       "autostart": {
         "label": "Khởi động cùng hệ thống",

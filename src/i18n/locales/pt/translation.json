@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Iniciar Oculto",
         "description": "Iniciar sem abrir a janela.",
-        "needsTray": "Requer o ícone na bandeja do sistema. Sem ele, fechar a janela encerra o Handy."
+        "needsTray": "Requer o ícone na bandeja do sistema. Sem ele, fechar a janela encerra o {{appName}}."
       },
       "autostart": {
         "label": "Iniciar na Inicialização",

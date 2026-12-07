@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Versteckt starten",
         "description": "Starten, ohne das Fenster zu öffnen.",
-        "needsTray": "Erfordert das Symbol im Systembereich. Ohne das Symbol wird Handy beim Schließen des Fensters beendet."
+        "needsTray": "Erfordert das Symbol im Systembereich. Ohne das Symbol wird {{appName}} beim Schließen des Fensters beendet."
       },
       "autostart": {
         "label": "Beim Start ausführen",

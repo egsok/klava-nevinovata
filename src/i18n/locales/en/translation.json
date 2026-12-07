@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Start Hidden",
         "description": "Launch without opening the window.",
-        "needsTray": "Needs the tray icon. Without it, closing the window quits Handy."
+        "needsTray": "Needs the tray icon. Without it, closing the window quits {{appName}}."
       },
       "autostart": {
         "label": "Launch on Startup",

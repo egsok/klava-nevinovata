@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Démarrer masqué",
         "description": "Démarrer sans ouvrir la fenêtre.",
-        "needsTray": "Nécessite l'icône de la zone de notification. Sans elle, fermer la fenêtre quitte Handy."
+        "needsTray": "Nécessite l'icône de la zone de notification. Sans elle, fermer la fenêtre quitte {{appName}}."
       },
       "autostart": {
         "label": "Lancer au démarrage",

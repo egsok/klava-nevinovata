@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Avvia in Background",
         "description": "Avvia senza aprire la finestra.",
-        "needsTray": "Richiede l'icona nell'area di notifica. Senza, chiudere la finestra chiude Handy."
+        "needsTray": "Richiede l'icona nell'area di notifica. Senza, chiudere la finestra chiude {{appName}}."
       },
       "autostart": {
         "label": "Avvia all'Accensione",

@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Inicia ocult",
         "description": "Inicia sense obrir la finestra.",
-        "needsTray": "Cal la icona de la safata del sistema. Sense ella, tancar la finestra surt de Handy."
+        "needsTray": "Cal la icona de la safata del sistema. Sense ella, tancar la finestra surt de {{appName}}."
       },
       "autostart": {
         "label": "Inicia en entrar a la sessió",

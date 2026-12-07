@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "隱藏啟動",
         "description": "啟動時不開啟視窗。",
-        "needsTray": "需要系統匣圖示。沒有系統匣圖示時，關閉視窗會結束 Handy。"
+        "needsTray": "需要系統匣圖示。沒有系統匣圖示時，關閉視窗會結束 {{appName}}。"
       },
       "autostart": {
         "label": "開機啟動",

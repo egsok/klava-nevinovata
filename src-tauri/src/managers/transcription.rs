@@ -2122,6 +2122,7 @@ mod tests {
             variant: String::new(),
             backend: "test".into(),
             device: "test".into(),
+            device_uuid: None,
             on_gpu: false,
             capabilities: transcribe_cpp::Capabilities {
                 native_sample_rate: 16_000,

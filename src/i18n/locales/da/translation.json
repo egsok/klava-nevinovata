@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Start skjult",
         "description": "Start uden at åbne vinduet.",
-        "needsTray": "Kræver ikonet i systembakken. Uden det afslutter Handy, når vinduet lukkes."
+        "needsTray": "Kræver ikonet i systembakken. Uden det afslutter {{appName}}, når vinduet lukkes."
       },
       "autostart": {
         "label": "Start ved opstart",

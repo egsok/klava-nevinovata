@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Uruchom ukryty",
         "description": "Uruchom bez otwierania okna.",
-        "needsTray": "Wymaga ikony w zasobniku systemowym. Bez niej zamknięcie okna zamyka Handy."
+        "needsTray": "Wymaga ikony w zasobniku systemowym. Bez niej zamknięcie okna zamyka {{appName}}."
       },
       "autostart": {
         "label": "Uruchamiaj przy starcie",

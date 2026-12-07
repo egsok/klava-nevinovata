@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Gizli Başlat",
         "description": "Pencereyi açmadan başlat.",
-        "needsTray": "Sistem tepsisi simgesi gerekir. Simge olmadan pencere kapatılınca Handy kapanır."
+        "needsTray": "Sistem tepsisi simgesi gerekir. Simge olmadan pencere kapatılınca {{appName}} kapanır."
       },
       "autostart": {
         "label": "Başlangıçta Çalıştır",

@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Starta dold",
         "description": "Starta utan att öppna fönstret.",
-        "needsTray": "Kräver ikonen i systemfältet. Utan den avslutas Handy när fönstret stängs."
+        "needsTray": "Kräver ikonen i systemfältet. Utan den avslutas {{appName}} när fönstret stängs."
       },
       "autostart": {
         "label": "Starta vid uppstart",

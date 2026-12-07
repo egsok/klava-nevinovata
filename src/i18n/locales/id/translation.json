@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Mulai dalam Keadaan Tersembunyi",
         "description": "Jalankan tanpa membuka jendela.",
-        "needsTray": "Memerlukan ikon baki sistem. Tanpanya, menutup jendela akan menutup Handy."
+        "needsTray": "Memerlukan ikon baki sistem. Tanpanya, menutup jendela akan menutup {{appName}}."
       },
       "autostart": {
         "label": "Jalankan saat Komputer Dinyalakan",

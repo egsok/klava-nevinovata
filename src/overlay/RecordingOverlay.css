@@ -260,6 +260,7 @@
   line-height: 1.35;
   letter-spacing: -0.003em;
   /* Violet ink on the sheet — a constant, like every other pill color. */
+  color: rgba(44, 26, 114, 0.9); /* old WebKit: no color-mix() */
   color: color-mix(in srgb, #2c1a72 90%, transparent);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
   mask-image: linear-gradient(to bottom, transparent 0, #000 18px);

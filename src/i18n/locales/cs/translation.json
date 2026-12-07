@@ -515,7 +515,7 @@
       "startHidden": {
         "label": "Spouštět skrytě",
         "description": "Spustit bez otevření okna.",
-        "needsTray": "Vyžaduje ikonu v oznamovací oblasti. Bez ní zavření okna ukončí Handy."
+        "needsTray": "Vyžaduje ikonu v oznamovací oblasti. Bez ní zavření okna ukončí {{appName}}."
       },
       "autostart": {
         "label": "Spouštět při startu",
