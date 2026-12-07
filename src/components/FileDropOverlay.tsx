@@ -40,7 +40,7 @@ export const FileDropOverlay: React.FC<FileDropOverlayProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 p-3 bg-background/85 pointer-events-none">
-      <div className="h-full w-full flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-logo-primary text-center">
+      <div className="h-full w-full flex flex-col items-center justify-center gap-2 rounded-panel border-2 border-dashed border-logo-primary text-center">
         <AppMark width={44} height={47} />
         <p className="text-base font-semibold">
           {t("settings.history.dropTitle")}

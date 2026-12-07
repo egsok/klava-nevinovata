@@ -71,7 +71,7 @@ export const OnboardingShell: React.FC<OnboardingShellProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="-ms-[12px] cursor-pointer rounded-lg border border-transparent px-[12px] py-[7.5px] text-body font-medium text-ink-2 transition-colors hover:bg-wash hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
+                className="-ms-[12px] cursor-pointer rounded-control border border-transparent px-[12px] py-[7.5px] text-body font-medium text-ink-2 transition-colors hover:bg-wash hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
               >
                 {t("onboarding.shell.back")}
               </button>

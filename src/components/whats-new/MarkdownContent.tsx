@@ -117,7 +117,7 @@ const components: Components = {
     );
   },
   pre: ({ children }) => (
-    <pre className="overflow-x-auto rounded-md bg-wash p-3 text-xs leading-relaxed text-text">
+    <pre className="overflow-x-auto rounded-panel bg-wash p-3 text-xs leading-relaxed text-text">
       {children}
     </pre>
   ),

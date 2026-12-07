@@ -52,13 +52,31 @@
   /* Type printed over solid ink. Paper white, not screen white: #fff on the
      violet buzzes, the kraft sheet's own cream sits on it (8.4:1). */
   --color-on-ink: #f2ecdc;
-  --light-color-demo-window: var(--color-on-ink);
-  --dark-color-demo-window: #292044;
 
-  /* Semantic status roles stay inside the two-ink palette. */
+  /* Raised sheet (brand D-16/D-17): fields and nested surfaces, always
+     opaque, one step lighter than the ground — paper-2 on kraft, the plate
+     on the wall. No translucent washes under fields. */
+  --light-color-field: var(--color-on-ink);
+  --dark-color-field: #2a2158;
+  --light-color-demo-window: var(--light-color-field);
+  --dark-color-demo-window: var(--dark-color-field);
+
+  /* Keyboard focus and a focused field's edge: magenta on paper,
+     the brighter magenta on the wall. */
+  --light-color-focus: var(--light-color-background-ui);
+  --dark-color-focus: var(--dark-color-logo-primary);
+
+  /* An "on" switch knob sits on the second ink: paper-2 on kraft, the wall's
+     own color on the wall's lavender. */
+  --light-color-knob-on: var(--color-on-ink);
+  --dark-color-knob-on: var(--dark-color-background);
+
+  /* Semantic status roles stay inside the two-ink palette. On the wall a
+     warning is state, not action: lavender, told apart from success by its
+     icon and word (D-16). Errors keep magenta. */
   --light-color-warning: var(--light-color-logo-primary);
   --light-color-error: var(--light-color-logo-primary);
-  --dark-color-warning: var(--dark-color-logo-primary);
+  --dark-color-warning: var(--dark-color-state-soft);
   --dark-color-error: var(--dark-color-logo-primary);
 
   /* Active palette — defaults to light, follows the OS via the media query
@@ -72,6 +90,9 @@
   --color-warning: var(--light-color-warning);
   --color-error: var(--light-color-error);
   --color-demo-window: var(--light-color-demo-window);
+  --color-field: var(--light-color-field);
+  --color-focus: var(--light-color-focus);
+  --color-knob-on: var(--light-color-knob-on);
   --demo-busy-opacity: 0.45;
   --demo-caption: var(--color-ink-2);
 }
@@ -87,6 +108,9 @@
     --color-warning: var(--dark-color-warning);
     --color-error: var(--dark-color-error);
     --color-demo-window: var(--dark-color-demo-window);
+    --color-field: var(--dark-color-field);
+    --color-focus: var(--dark-color-focus);
+    --color-knob-on: var(--dark-color-knob-on);
     --demo-busy-opacity: 0.92;
     --demo-caption: var(--dark-color-mid-gray);
   }
@@ -112,6 +136,9 @@
   --color-warning: var(--light-color-warning);
   --color-error: var(--light-color-error);
   --color-demo-window: var(--light-color-demo-window);
+  --color-field: var(--light-color-field);
+  --color-focus: var(--light-color-focus);
+  --color-knob-on: var(--light-color-knob-on);
   --demo-busy-opacity: 0.45;
   --demo-caption: var(--color-ink-2);
 }
@@ -126,6 +153,9 @@
   --color-warning: var(--dark-color-warning);
   --color-error: var(--dark-color-error);
   --color-demo-window: var(--dark-color-demo-window);
+  --color-field: var(--dark-color-field);
+  --color-focus: var(--dark-color-focus);
+  --color-knob-on: var(--dark-color-knob-on);
   --demo-busy-opacity: 0.92;
   --demo-caption: var(--dark-color-mid-gray);
 }
@@ -134,12 +164,19 @@
 :root {
   --color-ink-2: color-mix(in srgb, var(--color-text) 60%, transparent);
   --color-ink-3: var(--color-mid-gray);
+  /* Border ladder (brand D-15/D-16): the ground's text color at 16 / 28 /
+     40 % — violet on kraft, cream on the wall. Soft: dividers, panel edges;
+     regular: fields, buttons; strong: hover. */
+  --color-border-soft: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --color-border: color-mix(in srgb, var(--color-text) 28%, transparent);
+  --color-border-strong: color-mix(in srgb, var(--color-text) 40%, transparent);
+  /* Emphatic onboarding edge, kept outside the ladder. */
   --color-line-strong: color-mix(
     in srgb,
     var(--color-mid-gray) 80%,
     transparent
   );
-  --color-line: color-mix(in srgb, var(--color-mid-gray) 20%, transparent);
+  --color-line: var(--color-border-soft);
   --color-wash: color-mix(in srgb, var(--color-mid-gray) 10%, transparent);
   --color-moss: var(--color-state-soft);
   --color-moss-wash: color-mix(

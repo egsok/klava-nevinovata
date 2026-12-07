@@ -69,7 +69,7 @@ export const ModelsSettings: React.FC<ModelsSettingsProps> = ({
     <button
       type="button"
       onClick={() => setMore((m) => !m)}
-      className="ms-[40px] mt-[2px] flex h-[28px] cursor-pointer items-center gap-[8px] rounded-[7px] px-[2px] text-small font-medium text-ink-2 hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
+      className="ms-[40px] mt-[2px] flex h-[28px] cursor-pointer items-center gap-[8px] rounded-control px-[2px] text-small font-medium text-ink-2 hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
     >
       {more
         ? t("settings.models.showFewer")

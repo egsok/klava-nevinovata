@@ -101,7 +101,7 @@ export const ModelRow: React.FC<{ entry: Entry }> = ({ entry }) => {
   };
 
   const slotClass =
-    "grid size-[24px] cursor-pointer place-items-center rounded-[7px] text-ink-3 hover:bg-line hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary";
+    "grid size-[24px] cursor-pointer place-items-center rounded-control text-ink-3 hover:bg-line hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary";
   const slot = (() => {
     if (download) {
       const label = t("settings.models.cancelDownload", { name: entry.name });

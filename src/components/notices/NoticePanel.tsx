@@ -50,7 +50,7 @@ const NoticeRow: React.FC<NoticeRowProps> = ({
         type="button"
         aria-label={t("common.close")}
         onClick={onDismiss}
-        className="-me-1 -mt-0.5 shrink-0 cursor-pointer rounded-md p-1 text-ink-3 transition-colors hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
+        className="-me-1 -mt-0.5 shrink-0 cursor-pointer rounded-control p-1 text-ink-3 transition-colors hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -99,7 +99,7 @@ const NoticeCard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       data-notices
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`fixed ${position} end-4 z-[60] max-h-[60vh] w-80 divide-y divide-line overflow-y-auto rounded-lg border border-line bg-background text-xs text-ink-2 shadow-lg motion-safe:animate-rise`}
+      className={`fixed ${position} end-4 z-[60] max-h-[60vh] w-80 divide-y divide-line overflow-y-auto rounded-panel border border-line bg-background text-xs text-ink-2 shadow-lg motion-safe:animate-rise`}
     >
       {children}
     </div>

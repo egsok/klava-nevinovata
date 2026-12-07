@@ -110,7 +110,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           return (
             <div
               key={section.id}
-              className={`flex gap-2 items-center p-2 w-full rounded-lg cursor-pointer transition-colors ${
+              className={`flex gap-2 items-center p-2 w-full rounded-control cursor-pointer transition-colors ${
                 isActive
                   ? "bg-state text-on-ink"
                   : "hover:bg-line hover:opacity-100 opacity-85"

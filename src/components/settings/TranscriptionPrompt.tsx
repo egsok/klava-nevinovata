@@ -222,9 +222,9 @@ export const TranscriptionPrompt: React.FC<TranscriptionPromptProps> =
           />
           <div className="flex items-start justify-between gap-2 text-xs">
             {/* A standing note, not an alarm: the text stays quiet and the
-                magenta says "look here" as a rule in the margin — the way a
-                proof gets marked up — instead of shouting in full colour. */}
-            <div className="flex flex-col gap-0.5 border-s-2 border-logo-primary ps-2 text-text/90">
+                warning ink says "look here" as a rule in the margin — the way
+                a proof gets marked up — instead of shouting in full colour. */}
+            <div className="flex flex-col gap-0.5 border-s-2 border-warning ps-2 text-text/90">
               {!isWhisper && (
                 <span>
                   {t("settings.advanced.transcriptionPrompt.whisperOnly")}
@@ -241,9 +241,9 @@ export const TranscriptionPrompt: React.FC<TranscriptionPromptProps> =
                 <div
                   className={`h-full rounded-full transition-all ${
                     percentage >= 95
-                      ? "bg-red-400"
+                      ? "bg-error"
                       : percentage >= 80
-                        ? "bg-logo-primary"
+                        ? "bg-warning"
                         : "bg-mid-gray/50"
                   }`}
                   style={{ width: `${percentage}%` }}

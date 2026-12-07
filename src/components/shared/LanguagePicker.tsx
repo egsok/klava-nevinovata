@@ -115,7 +115,7 @@ export const LanguageOption: React.FC<LanguageOptionProps> = ({
   <button
     type="button"
     onClick={onPick}
-    className={`flex h-[46px] cursor-pointer flex-col justify-center rounded-[9px] px-[12px] text-start leading-[1.25] hover:bg-wash ${
+    className={`flex h-[46px] cursor-pointer flex-col justify-center rounded-control px-[12px] text-start leading-[1.25] hover:bg-wash ${
       highlighted
         ? "border-[1.5px] border-line-strong bg-wash"
         : "border border-transparent"

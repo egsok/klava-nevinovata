@@ -129,7 +129,7 @@ const LanguageMenu: React.FC<{
       onMouseDown={(e) => {
         if (e.target !== inputRef.current) e.preventDefault();
       }}
-      className="absolute end-0 top-full z-50 mt-1 w-[248px] overflow-hidden rounded-lg border border-line bg-background text-start shadow-lg"
+      className="absolute end-0 top-full z-50 mt-1 w-[248px] overflow-hidden rounded-panel border border-border bg-field text-start shadow-lg"
     >
       <label className="flex items-center gap-2 border-b border-line px-3 text-ink-3">
         <SearchIcon />
@@ -166,7 +166,7 @@ const LanguageMenu: React.FC<{
               onClick={() => picker.toggle(l.code)}
               // Picked rows are only ticked: unlike Dropdown's one choice,
               // several fills would stack into stripes.
-              className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm transition-colors disabled:cursor-default ${
+              className={`flex w-full cursor-pointer items-center gap-2 rounded-[2px] px-2 py-1.5 text-start text-sm transition-colors disabled:cursor-default ${
                 highlighted
                   ? "bg-wash"
                   : "hover:bg-wash disabled:hover:bg-transparent"
@@ -269,7 +269,7 @@ export const PreferredLanguages: React.FC<PreferredLanguagesProps> = ({
   );
   const moreLabel = hidden.length ? languageList(hidden, ui) : undefined;
   const moreClasses =
-    "inline-flex h-[26px] shrink-0 items-center rounded-md px-2 text-xs font-medium tabular-nums";
+    "inline-flex h-[26px] shrink-0 items-center rounded-control px-2 text-xs font-medium tabular-nums";
 
   const weak = languages.filter(isWeakLanguage);
 
@@ -338,7 +338,7 @@ export const PreferredLanguages: React.FC<PreferredLanguagesProps> = ({
             aria-expanded={open}
             onMouseDown={(e) => e.preventDefault()}
             onClick={toggleMenu}
-            className={`inline-flex h-[26px] shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md text-xs font-medium transition-colors hover:bg-wash hover:text-text ${
+            className={`inline-flex h-[26px] shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-control text-xs font-medium transition-colors hover:bg-wash hover:text-text ${
               languages.length ? "w-[26px]" : "px-2"
             } ${open ? "bg-wash text-text" : "text-ink-2"}`}
           >

@@ -59,7 +59,7 @@ export const AppDataDirectory: React.FC<AppDataDirectoryProps> = ({
 
   if (error) {
     return (
-      <div className="p-4 bg-error-wash border border-transparent rounded-lg">
+      <div className="p-4 bg-error-wash border border-transparent rounded-panel">
         <p className="text-error text-sm">
           {t("errors.loadDirectory", { error })}
         </p>

@@ -121,7 +121,7 @@ export const AppLanguageMenu: React.FC<AppLanguageMenuProps> = ({
             show();
           }
         }}
-        className={`flex cursor-pointer items-center gap-[6px] rounded-lg px-[8px] py-[4px] text-small transition-colors hover:bg-wash hover:text-text focus:outline-none focus-visible:bg-wash focus-visible:text-text ${
+        className={`flex cursor-pointer items-center gap-[6px] rounded-control px-[8px] py-[4px] text-small transition-colors hover:bg-wash hover:text-text focus:outline-none focus-visible:bg-wash focus-visible:text-text ${
           open ? "bg-wash text-text" : "text-ink-2"
         }`}
       >
@@ -168,7 +168,7 @@ export const AppLanguageMenu: React.FC<AppLanguageMenuProps> = ({
                 aria-selected={selected}
                 onPointerMove={() => setActive(i)}
                 onClick={() => pick(l.code)}
-                className={`grid h-[34px] cursor-pointer grid-cols-[18px_minmax(0,1fr)] items-center gap-[8px] rounded-[8px] ps-[8px] pe-[10px] text-small ${
+                className={`grid h-[34px] cursor-pointer grid-cols-[18px_minmax(0,1fr)] items-center gap-[8px] rounded-control ps-[8px] pe-[10px] text-small ${
                   i === active ? "bg-wash" : ""
                 }`}
               >

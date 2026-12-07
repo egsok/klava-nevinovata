@@ -34,7 +34,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
 
   const containerClasses = grouped
     ? "px-4 p-2"
-    : "px-4 p-2 rounded-lg border border-line";
+    : "px-4 p-2 rounded-panel border border-border-soft";
 
   if (layout === "stacked") {
     if (descriptionMode === "tooltip") {
@@ -72,7 +72,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   const horizontalContainerClasses = `${
     grouped
       ? "flex items-center justify-between min-h-12 px-4 p-2"
-      : "flex items-center justify-between min-h-12 px-4 p-2 rounded-lg border border-line"
+      : "flex items-center justify-between min-h-12 px-4 p-2 rounded-panel border border-border-soft"
   }${grow ? " gap-4" : ""}`;
   const titleClasses = grow ? "max-w-2/3 shrink-0" : "max-w-2/3";
   const controlClasses = grow

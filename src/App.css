@@ -30,6 +30,12 @@
   --color-ink-3: var(--color-ink-3);
   --color-line: var(--color-line);
   --color-line-strong: var(--color-line-strong);
+  --color-border-soft: var(--color-border-soft);
+  --color-border: var(--color-border);
+  --color-border-strong: var(--color-border-strong);
+  --color-field: var(--color-field);
+  --color-focus: var(--color-focus);
+  --color-knob-on: var(--color-knob-on);
 }
 
 /* Noto Sans CJK subset (see src/lib/utils/cjkFont.ts): Windows' CJK fonts
@@ -61,9 +67,11 @@
   --text-label: 12px; /* labels */
   --text-tag: 11px; /* tags, column codes, small grade chips */
 
-  --radius-panel: 16px; /* panels, the selected card */
-  --radius-card: 12px;
-  --radius-control: 10px; /* buttons, fields, table rows */
+  /* Brand D-17: one component set across the nnv apps. */
+  --radius-panel: 6px; /* panels, sections, cards */
+  --radius-card: 6px;
+  --radius-control: 4px; /* buttons, fields, dropdowns, table rows */
+  --radius-check: 2px; /* checkboxes */
   --radius-chip: 6px; /* grade chips */
 
   /* Onboarding's side gutter. */
