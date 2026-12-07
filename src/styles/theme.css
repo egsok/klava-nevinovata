@@ -172,6 +172,8 @@
   --color-border: color-mix(in srgb, var(--color-text) 28%, transparent);
   --color-border-strong: color-mix(in srgb, var(--color-text) 40%, transparent);
   --color-line: var(--color-border-soft);
+  /* Upstream names, kept so merged upstream code lands on the ladder. */
+  --color-line-strong: var(--color-border-strong);
   --color-wash: color-mix(in srgb, var(--color-mid-gray) 10%, transparent);
   --color-moss: var(--color-state-soft);
   --color-moss-wash: color-mix(
