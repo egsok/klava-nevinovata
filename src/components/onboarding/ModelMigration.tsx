@@ -303,7 +303,7 @@ const ModelMigration: React.FC<ModelMigrationProps> = ({
           />
         }
       >
-        <ul className="mb-0 flex min-h-0 w-full flex-col overflow-y-auto rounded-panel border-[1.5px] border-line-strong px-[22px] py-[4px] text-start">
+        <ul className="mb-0 flex min-h-0 w-full flex-col overflow-y-auto rounded-panel border-[1.5px] border-border-strong px-[22px] py-[4px] text-start">
           {rows.map((pair) => (
             <MigrationRow
               key={pair.retired.id}

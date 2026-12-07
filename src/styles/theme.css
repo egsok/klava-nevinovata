@@ -71,10 +71,11 @@
   --light-color-knob-on: var(--color-on-ink);
   --dark-color-knob-on: var(--dark-color-background);
 
-  /* Semantic status roles stay inside the two-ink palette. On the wall a
-     warning is state, not action: lavender, told apart from success by its
-     icon and word (D-16). Errors keep magenta. */
-  --light-color-warning: var(--light-color-logo-primary);
+  /* Semantic status roles stay inside the two-ink palette. A warning is
+     state, not action: violet-ink on paper (D-15), lavender on the wall
+     (D-16), told apart from plain text by its mark and word. Errors keep
+     magenta. */
+  --light-color-warning: var(--light-color-mid-gray); /* violet-ink (D-15) */
   --light-color-error: var(--light-color-logo-primary);
   --dark-color-warning: var(--dark-color-state-soft);
   --dark-color-error: var(--dark-color-logo-primary);
@@ -170,12 +171,6 @@
   --color-border-soft: color-mix(in srgb, var(--color-text) 16%, transparent);
   --color-border: color-mix(in srgb, var(--color-text) 28%, transparent);
   --color-border-strong: color-mix(in srgb, var(--color-text) 40%, transparent);
-  /* Emphatic onboarding edge, kept outside the ladder. */
-  --color-line-strong: color-mix(
-    in srgb,
-    var(--color-mid-gray) 80%,
-    transparent
-  );
   --color-line: var(--color-border-soft);
   --color-wash: color-mix(in srgb, var(--color-mid-gray) 10%, transparent);
   --color-moss: var(--color-state-soft);

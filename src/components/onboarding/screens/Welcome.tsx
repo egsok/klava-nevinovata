@@ -102,7 +102,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ progress, onContinue }) => {
           sub={t("onboarding.welcome.subtitle")}
         />
 
-        <div className="mt-lead flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-panel border-[1.5px] border-line-strong bg-background">
+        <div className="mt-lead flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-panel border-[1.5px] border-border-strong bg-background">
           <LanguageSearchField
             picker={picker}
             className="border-b border-line"
@@ -147,7 +147,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ progress, onContinue }) => {
                     className={`inline-flex h-[34px] cursor-pointer items-center gap-[8px] rounded-control border-[1.5px] bg-background ps-[10px] pe-[14px] text-small font-semibold text-text ${
                       picked
                         ? "border-plum-pick"
-                        : "border-line-strong hover:border-ink-3"
+                        : "border-border-strong hover:border-ink-3"
                     }`}
                   >
                     <Radio checked={picked} />

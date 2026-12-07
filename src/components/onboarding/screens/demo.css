@@ -223,7 +223,7 @@
   min-height: 35px;
   padding: 7.5px 12.5px;
   border-radius: 17.5px;
-  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
   transition: box-shadow 200ms ease;
 }
 .demo-app[data-mode="tap"] .demo-field {

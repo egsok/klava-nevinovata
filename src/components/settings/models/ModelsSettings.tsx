@@ -147,7 +147,7 @@ export const ModelsSettings: React.FC<ModelsSettingsProps> = ({
           <button
             type="button"
             onClick={onChangeLanguages}
-            className="shrink-0 cursor-pointer text-sm text-text underline decoration-line-strong underline-offset-[3px] hover:decoration-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
+            className="shrink-0 cursor-pointer text-sm text-text underline decoration-border-strong underline-offset-[3px] hover:decoration-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
           >
             {t("settings.models.changeLanguages")}
           </button>
