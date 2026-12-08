@@ -28,6 +28,7 @@ class PollTest(unittest.TestCase):
 
             def write_review(repo, folder, base, upstream):
                 (folder / "review.md").write_text("synthetic")
+                (folder / "review.json").write_text('{"status": "reviewed"}')
 
             with patch("watch.review", side_effect=write_review) as review:
                 for _ in range(2):
