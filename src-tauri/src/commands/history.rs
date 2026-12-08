@@ -109,6 +109,18 @@ pub async fn update_history_limit(
     Ok(())
 }
 
+/// Entries a new history limit would delete, so the UI can ask first.
+#[tauri::command]
+#[specta::specta]
+pub async fn count_history_over_limit(
+    history_manager: State<'_, Arc<HistoryManager>>,
+    limit: usize,
+) -> Result<usize, String> {
+    history_manager
+        .count_over_limit(limit)
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn update_recording_retention_period(

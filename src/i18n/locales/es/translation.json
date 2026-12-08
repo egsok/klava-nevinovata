@@ -829,7 +829,10 @@
       "historyLimit": {
         "title": "Límite de historial",
         "description": "Número máximo de entradas de historial a conservar",
-        "entries": "entradas"
+        "entries": "entradas",
+        "confirmTitle": "Delete older entries?",
+        "confirmBody": "With a limit of {{limit}}, unsaved entries and their recordings will be deleted now: {{count}}. Saved entries are kept.",
+        "keep": "Keep entries"
       },
       "recordingRetention": {
         "title": "Eliminación automática de grabaciones",

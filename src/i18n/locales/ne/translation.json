@@ -829,7 +829,10 @@
       "historyLimit": {
         "title": "हिस्ट्री सीमा",
         "description": "राखिने अधिकतम हिस्ट्री प्रविष्टिहरूको सङ्ख्या",
-        "entries": "प्रविष्टिहरू"
+        "entries": "प्रविष्टिहरू",
+        "confirmTitle": "Delete older entries?",
+        "confirmBody": "With a limit of {{limit}}, unsaved entries and their recordings will be deleted now: {{count}}. Saved entries are kept.",
+        "keep": "Keep entries"
       },
       "recordingRetention": {
         "title": "रेकर्डिङहरू स्वतः मेटाउनुहोस्",

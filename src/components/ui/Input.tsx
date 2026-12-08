@@ -11,7 +11,7 @@ export const Input: React.FC<InputProps> = ({
   ...props
 }) => {
   const baseClasses =
-    "px-2 py-1 text-sm font-semibold bg-field border border-border rounded-control text-start transition-all duration-150";
+    "px-2 py-1 text-sm font-medium bg-field border border-border rounded-control text-start transition-all duration-150";
 
   const interactiveClasses = disabled
     ? "opacity-60 cursor-not-allowed bg-wash border-border-soft"

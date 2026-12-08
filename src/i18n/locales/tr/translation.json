@@ -829,7 +829,10 @@
       "historyLimit": {
         "title": "Geçmiş Limiti",
         "description": "Saklanacak maksimum geçmiş kaydı sayısı",
-        "entries": "kayıt"
+        "entries": "kayıt",
+        "confirmTitle": "Delete older entries?",
+        "confirmBody": "With a limit of {{limit}}, unsaved entries and their recordings will be deleted now: {{count}}. Saved entries are kept.",
+        "keep": "Keep entries"
       },
       "recordingRetention": {
         "title": "Kayıtları Otomatik Sil",

@@ -1,7 +1,7 @@
 {
   "name": "handy-app",
   "private": true,
-  "version": "0.10.3-1",
+  "version": "0.10.3-2",
   "type": "module",
   "scripts": {
     "dev": "vite",

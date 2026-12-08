@@ -829,7 +829,10 @@
       "historyLimit": {
         "title": "ขีดจำกัดประวัติ",
         "description": "จำนวนรายการประวัติสูงสุดที่จะเก็บไว้",
-        "entries": "รายการ"
+        "entries": "รายการ",
+        "confirmTitle": "Delete older entries?",
+        "confirmBody": "With a limit of {{limit}}, unsaved entries and their recordings will be deleted now: {{count}}. Saved entries are kept.",
+        "keep": "Keep entries"
       },
       "recordingRetention": {
         "title": "ลบไฟล์เสียงที่บันทึกไว้โดยอัตโนมัติ",

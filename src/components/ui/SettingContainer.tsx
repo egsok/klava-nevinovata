@@ -77,7 +77,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   const titleClasses = grow ? "max-w-2/3 shrink-0" : "max-w-2/3";
   const controlClasses = grow
     ? "relative flex min-w-0 flex-1 justify-end"
-    : "relative";
+    : "relative [&_[data-dropdown-trigger]]:w-[240px]";
 
   if (descriptionMode === "tooltip") {
     return (

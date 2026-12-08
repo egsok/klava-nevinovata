@@ -829,7 +829,10 @@
       "historyLimit": {
         "title": "इतिहास की सीमा",
         "description": "ज़्यादा से ज़्यादा कितनी इतिहास एंट्री रखी जाएं",
-        "entries": "एंट्री"
+        "entries": "एंट्री",
+        "confirmTitle": "Delete older entries?",
+        "confirmBody": "With a limit of {{limit}}, unsaved entries and their recordings will be deleted now: {{count}}. Saved entries are kept.",
+        "keep": "Keep entries"
       },
       "recordingRetention": {
         "title": "रिकॉर्डिंग अपने आप हटाएं",

@@ -820,6 +820,7 @@ pub fn run(cli_args: CliArgs) {
             commands::history::cancel_history_entry_transcription,
             commands::history::transcribe_file,
             commands::history::update_history_limit,
+            commands::history::count_history_over_limit,
             commands::history::update_recording_retention_period,
             helpers::clamshell::is_laptop,
             notices::get_active_notices,

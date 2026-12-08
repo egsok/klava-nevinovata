@@ -517,6 +517,25 @@ impl HistoryManager {
         Ok(())
     }
 
+    /// How many unsaved dictations a history limit of `limit` would delete
+    /// right now. Zero unless retention is "preserve limit", the only mode
+    /// that deletes by count.
+    pub fn count_over_limit(&self, limit: usize) -> Result<usize> {
+        if !matches!(
+            crate::settings::get_recording_retention_period(&self.app_handle),
+            crate::settings::RecordingRetentionPeriod::PreserveLimit
+        ) {
+            return Ok(0);
+        }
+        let conn = self.get_connection()?;
+        let total: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM transcription_history WHERE saved = 0 AND source_name IS NULL",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok((total as usize).saturating_sub(limit))
+    }
+
     fn cleanup_by_time(
         &self,
         retention_period: crate::settings::RecordingRetentionPeriod,

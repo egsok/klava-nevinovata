@@ -20,7 +20,7 @@ class Promotion(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
-        self.version = "0.10.3-1"
+        self.version = "0.10.3-2"
         self.pin = dict(version=self.version, commit="f" * 40, run_id="123", attempt="1",
                         desktop_run=124, desktop_attempt=2)
         nsis, msi, _ = packages.names("windows", self.version)
