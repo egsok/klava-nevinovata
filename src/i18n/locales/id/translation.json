@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "Model ini awalnya dioptimalkan untuk bahasa Mandarin Taiwan. Model ini sangat baik dalam mengenali ucapan bahasa Rusia yang diselingi kata dan frasa bahasa Inggris.",
-      "turbo": "Untuk ucapan campuran bahasa Rusia dan Inggris, pilih bahasa Rusia sebagai bahasa pengenalan dan gunakan prompt transkripsi V3 — Ru-En. Akurasinya akan sebanding dengan Breeze-ASR-25."
+      "turbo": "Untuk ucapan campuran bahasa Rusia dan Inggris, pilih bahasa Rusia sebagai bahasa pengenalan dan gunakan prompt transkripsi V3 — Ru-En. Akurasinya akan sebanding dengan Breeze-ASR-25.",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Tidak didukung secara resmi",
     "migration": {

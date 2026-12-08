@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "Ban đầu mô hình được tối ưu cho tiếng Quan thoại Đài Loan. Mô hình nhận dạng rất tốt lời nói tiếng Nga có xen từ và cụm từ tiếng Anh.",
-      "turbo": "Khi đọc xen kẽ tiếng Nga và tiếng Anh, hãy chọn tiếng Nga làm ngôn ngữ nhận dạng và dùng lời nhắc phiên âm V3 — Ru-En. Khi đó, độ chính xác tương đương với Breeze-ASR-25."
+      "turbo": "Khi đọc xen kẽ tiếng Nga và tiếng Anh, hãy chọn tiếng Nga làm ngôn ngữ nhận dạng và dùng lời nhắc phiên âm V3 — Ru-En. Khi đó, độ chính xác tương đương với Breeze-ASR-25.",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Không được hỗ trợ chính thức",
     "migration": {

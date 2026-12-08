@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "Първоначално моделът е оптимизиран за тайвански мандарин. Разпознава много добре руска реч с английски думи и изрази.",
-      "turbo": "За смесена руска и английска реч изберете руски като език за разпознаване и използвайте подканата V3 — Ru-En. Така точността е сравнима с тази на Breeze-ASR-25."
+      "turbo": "За смесена руска и английска реч изберете руски като език за разпознаване и използвайте подканата V3 — Ru-En. Така точността е сравнима с тази на Breeze-ASR-25.",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Не се поддържа официално",
     "migration": {

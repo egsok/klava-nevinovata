@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   CURATED_ASR,
   BREEZE,
+  GIGAAM_V4,
   TURBO,
   errorFor,
   groupModels,
@@ -28,6 +29,19 @@ for (const langs of [["ru"], ["en", "ru"]]) {
   for (const model of [turbo, { ...turbo, id: "turbo" }])
     assert.equal(grading.grade(model, "ru").label, "A−");
 }
+// GigaAM v4: in the main list for Russian with English, Breeze stays the pick.
+const gigaam = CURATED_ASR.find((m) => m.id === GIGAAM_V4);
+assert.ok(gigaam, "the fork offers GigaAM v4 in the main list");
+const ruEnPicks = picksFor(["ru", "en"], () => true);
+assert.deepEqual(
+  ruEnPicks.map((p) => p.model.id),
+  [BREEZE],
+);
+assert.ok(
+  groupModels(["ru", "en"], "cpu", CURATED_ASR, ruEnPicks).others.some(
+    (r) => r.model.id === GIGAAM_V4,
+  ),
+);
 assert.equal(errorFor(breeze, "ru"), undefined);
 assert.ok(
   !picksFor(["ru", "fr"], () => true).some((p) => p.model.id === BREEZE),

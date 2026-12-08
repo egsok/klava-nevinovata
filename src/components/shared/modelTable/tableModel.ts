@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { ASR_BY_REPO } from "@/lib/models/catalog";
+import { ASR_BY_REPO, isCurated } from "@/lib/models/catalog";
 import type { ModelInfo } from "@/bindings";
 import { repoIdOf } from "@/lib/models/retired";
 import {
@@ -38,7 +38,7 @@ export const toTableModel = (info: ModelInfo, t: TFunction): TableModel => {
       ? "custom"
       : isLegacyModel(info)
         ? "legacy"
-        : model?.curated
+        : model && isCurated(model)
           ? "curated"
           : "catalog",
     model:

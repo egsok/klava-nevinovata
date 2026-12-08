@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "Eredetileg a tajvani mandarinra optimalizálták. Nagyon jól felismeri az angol szavakat és kifejezéseket tartalmazó orosz beszédet.",
-      "turbo": "Vegyes orosz–angol beszédhez válaszd az orosz felismerési nyelvet és a V3 — Ru-En átírási utasítást. Így a pontosság a Breeze-ASR-25-éhez hasonló."
+      "turbo": "Vegyes orosz–angol beszédhez válaszd az orosz felismerési nyelvet és a V3 — Ru-En átírási utasítást. Így a pontosság a Breeze-ASR-25-éhez hasonló.",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Hivatalosan nem támogatott",
     "migration": {

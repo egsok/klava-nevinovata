@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "طُوّر النموذج في الأصل لماندرين تايوان. وهو يتعرّف جيدًا جدًا على الكلام الروسي الذي تتخلله كلمات وعبارات إنجليزية.",
-      "turbo": "عند الإملاء بالروسية والإنجليزية معًا، اختر الروسية لغةً للتعرّف واستخدم موجّه النسخ V3 — Ru-En. بذلك تحصل على دقة مماثلة لدقة Breeze-ASR-25."
+      "turbo": "عند الإملاء بالروسية والإنجليزية معًا، اختر الروسية لغةً للتعرّف واستخدم موجّه النسخ V3 — Ru-En. بذلك تحصل على دقة مماثلة لدقة Breeze-ASR-25.",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "غير مدعوم رسميًا",
     "migration": {

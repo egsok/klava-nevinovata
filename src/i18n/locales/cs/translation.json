@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "Model byl původně optimalizován pro tchajwanskou mandarínštinu. Velmi dobře rozpoznává ruštinu prokládanou anglickými slovy a frázemi.",
-      "turbo": "Při střídání ruštiny a angličtiny zvolte jako jazyk rozpoznávání ruštinu a použijte pokyn V3 — Ru-En. Přesnost je pak srovnatelná s modelem Breeze-ASR-25."
+      "turbo": "Při střídání ruštiny a angličtiny zvolte jako jazyk rozpoznávání ruštinu a použijte pokyn V3 — Ru-En. Přesnost je pak srovnatelná s modelem Breeze-ASR-25.",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Oficiálně nepodporováno",
     "migration": {

@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "Սկզբում օպտիմացվել է Թայվանի մանդարին չինարենի համար։ Շատ լավ է ճանաչում անգլերեն բառեր ու արտահայտություններ պարունակող ռուսերեն խոսքը։",
-      "turbo": "Խառը ռուսերեն և անգլերեն խոսքի համար որպես ճանաչման լեզու ընտրեք ռուսերենը և օգտագործեք V3 — Ru-En հրահանգը։ Այդ դեպքում ճշգրտությունը համադրելի է Breeze-ASR-25-ի հետ։"
+      "turbo": "Խառը ռուսերեն և անգլերեն խոսքի համար որպես ճանաչման լեզու ընտրեք ռուսերենը և օգտագործեք V3 — Ru-En հրահանգը։ Այդ դեպքում ճշգրտությունը համադրելի է Breeze-ASR-25-ի հետ։",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Պաշտոնապես չի աջակցվում",
     "migration": {

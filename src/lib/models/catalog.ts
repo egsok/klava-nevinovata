@@ -31,8 +31,18 @@ export const ASR_MODELS = catalog.models
   );
 export const ASR_BY_REPO = new Map(ASR_MODELS.map((m) => [m.repository, m]));
 
+export const GIGAAM_V4 = "gigaam-v4-e2e-rnnt";
+
+// The package doesn't curate GigaAM v4 yet; the fork offers it in the main
+// list for Russian with English (Egor's dictation check, 08.12.2026).
+const FORK_CURATED = new Set([GIGAAM_V4]);
+
+/** Curated by the package, or by the fork on top of it. */
+export const isCurated = (m: Pick<CatalogModel, "id" | "curated">) =>
+  m.curated || FORK_CURATED.has(m.id);
+
 /** Curated speech models. */
-export const CURATED_ASR = ASR_MODELS.filter((m) => m.curated);
+export const CURATED_ASR = ASR_MODELS.filter(isCurated);
 
 /** Measured word (or character) error for one language, in percent. */
 export const errorFor = (

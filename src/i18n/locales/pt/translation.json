@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "O modelo foi originalmente otimizado para o mandarim de Taiwan. Reconhece muito bem a fala em russo com palavras e expressões em inglês.",
-      "turbo": "Ao ditar em russo e inglês na mesma fala, selecione russo como idioma de reconhecimento e use o prompt de transcrição V3 — Ru-En. Assim, a precisão é comparável à do Breeze-ASR-25."
+      "turbo": "Ao ditar em russo e inglês na mesma fala, selecione russo como idioma de reconhecimento e use o prompt de transcrição V3 — Ru-En. Assim, a precisão é comparável à do Breeze-ASR-25.",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Não suportado oficialmente",
     "migration": {

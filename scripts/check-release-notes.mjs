@@ -33,6 +33,13 @@ try {
   assert.equal(noteFor("0.10.2-1", "0.10.1-3"), null);
   // Fresh profiles initialize the last-seen version to the current app version.
   assert.equal(noteFor("0.10.2-1", "0.10.2-1"), null);
+  // 0.10.3-2 announces GigaAM v4 to everyone updating from an earlier build.
+  for (const previous of ["0.10.2-1", "0.10.1-3", "0.10.3-1"]) {
+    const note = noteFor("0.10.3-2", previous);
+    assert.equal(note?.version, "0.10.3-2");
+    assert.match(note.markdown, /GigaAM v4/);
+  }
+  assert.equal(noteFor("0.10.3-2", "0.10.3-2"), null);
   console.log("Release note selection: OK");
 } finally {
   await server.close();

@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "Modellen optimerades ursprungligen för taiwanesisk mandarin. Den känner igen ryskt tal med engelska ord och uttryck mycket väl.",
-      "turbo": "När du dikterar på både ryska och engelska väljer du ryska som igenkänningsspråk och använder transkriptionsprompten V3 — Ru-En. Då blir träffsäkerheten jämförbar med Breeze-ASR-25."
+      "turbo": "När du dikterar på både ryska och engelska väljer du ryska som igenkänningsspråk och använder transkriptionsprompten V3 — Ru-En. Då blir träffsäkerheten jämförbar med Breeze-ASR-25.",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Stöds inte officiellt",
     "migration": {

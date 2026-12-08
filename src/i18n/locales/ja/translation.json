@@ -24,7 +24,8 @@
   "onboarding": {
     "dictationModels": {
       "breeze": "もともとは台湾華語向けに最適化されたモデルです。英単語や英語のフレーズが混ざるロシア語も高い精度で認識します。",
-      "turbo": "ロシア語と英語が混ざる場合は、認識言語をロシア語に設定し、文字起こしプロンプト「V3 — Ru-En」を選んでください。Breeze-ASR-25 と同程度の精度が得られます。"
+      "turbo": "ロシア語と英語が混ざる場合は、認識言語をロシア語に設定し、文字起こしプロンプト「V3 — Ru-En」を選んでください。Breeze-ASR-25 と同程度の精度が得られます。",
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "公式サポート対象外",
     "migration": {
