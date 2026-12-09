@@ -59,6 +59,10 @@ const ruen = CURATED_ASR.find((m) => m.id === GIGAAM_ML2_RUEN);
 const ml2 = ASR_MODELS.find((m) => m.id === "gigaam-multilingual-v2-e2e-rnnt")!;
 assert.ok(ruen, "the fork offers the ru+en Multilingual v2 in the main list");
 assert.notEqual(ruen.repository, ml2.repository);
+// A package update must not bring an id or repo the fork already uses: the
+// maps by id and by repo would silently keep only one of the two models.
+assert.equal(new Set(ASR_MODELS.map((m) => m.id)).size, ASR_MODELS.length);
+assert.equal(ASR_BY_REPO.size, ASR_MODELS.length);
 assert.equal(ASR_BY_REPO.get(ruen.repository)?.id, GIGAAM_ML2_RUEN);
 assert.equal(ASR_BY_REPO.get(ml2.repository)?.id, ml2.id);
 assert.ok(
@@ -76,6 +80,10 @@ for (const langs of [["ru"], ["ru", "en"]]) {
   assert.equal(grading.grade(ruen, "ru").editorial, true);
   assert.equal(grading.wait(ruen), grading.wait(ml2));
 }
+// English: the measured grade of the unchanged row, not an editorial one.
+const enGrade = makeGrading(["en"], "cpu", []).grade(ruen, "en");
+assert.notEqual(enGrade.editorial, true);
+assert.deepEqual(enGrade, makeGrading(["en"], "cpu", []).grade(ml2, "en"));
 // Only the Russian row changed: no inherited Russian error, the rest is the base's.
 assert.equal(errorFor(ruen, "ru"), undefined);
 assert.ok(errorFor(ml2, "ru") != null);

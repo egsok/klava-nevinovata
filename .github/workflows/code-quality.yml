@@ -7,6 +7,7 @@ on:
     paths:
       - "src/**"
       - "src-tauri/src/catalog/catalog.json"
+      - "src-tauri/src/catalog/fork-models.json"
       - "scripts/**"
       - "package.json"
       - "bun.lock"
@@ -20,6 +21,7 @@ on:
     paths:
       - "src/**"
       - "src-tauri/src/catalog/catalog.json"
+      - "src-tauri/src/catalog/fork-models.json"
       - "scripts/**"
       - "package.json"
       - "bun.lock"
@@ -61,6 +63,9 @@ jobs:
 
       - name: Test keyboard utilities
         run: bun run test:keyboard
+
+      - name: Test model catalog (fork models, grades)
+        run: bun run test:catalog
 
       - name: Test release package promotion
         run: python3 -B scripts/personal-update/test_release_packages.py

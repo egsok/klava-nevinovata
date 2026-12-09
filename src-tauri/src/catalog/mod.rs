@@ -68,6 +68,9 @@ struct CatalogRoot {
     /// Benchmark results keyed by catalog id.
     #[serde(default)]
     results: HashMap<String, ModelResults>,
+    /// Ids of the models appended from `fork-models.json`.
+    #[serde(skip)]
+    fork_ids: HashSet<String>,
 }
 
 /// One model as written in `catalog.json`. Only the fields Handy needs are
@@ -347,6 +350,16 @@ static ROOT: Lazy<CatalogRoot> = Lazy::new(|| {
             f.model.id,
             f.based_on
         );
+        // A shared id would overwrite the package model's results; a shared
+        // repo would let one model's files stand in for the other's.
+        assert!(
+            !root
+                .models
+                .iter()
+                .any(|m| m.id == f.model.id || m.repository == f.model.repository),
+            "fork model {} collides with a catalog model id or repository",
+            f.model.id
+        );
         let base = root.results.get(&f.based_on).cloned().unwrap_or_default();
         let results = ModelResults {
             accuracy: base
@@ -357,6 +370,7 @@ static ROOT: Lazy<CatalogRoot> = Lazy::new(|| {
             performance: base.performance,
         };
         root.results.insert(f.model.id.clone(), results);
+        root.fork_ids.insert(f.model.id.clone());
         root.models.push(f.model);
     }
     root
@@ -513,6 +527,18 @@ pub fn file_in_catalog(
             .find(|f| f.filename == filename)
             .map(|f| (d, f))
     })
+}
+
+/// The catalog `(sha256, size)` a fork model's file must have, or `None` for
+/// package models. Handy's HF path and its cache / models-dir lookups accept a
+/// file by name; for the fork's own repos the bytes are checked against these
+/// (`managers::model`), package models keep upstream's behaviour.
+pub fn fork_file_expectation(repo_id: &str, filename: &str) -> Option<(&'static str, u64)> {
+    ROOT.models
+        .iter()
+        .filter(|m| ROOT.fork_ids.contains(&m.id) && m.repository == repo_id)
+        .find_map(|m| m.files.values().find(|f| f.filename == filename))
+        .map(|f| (f.sha256.as_str(), f.size))
 }
 
 /// Editorial recommended rank keyed by descriptor id (the same id the model
@@ -712,6 +738,44 @@ mod tests {
         assert_eq!(r.accuracy.len(), b.accuracy.len() - 1);
         assert_eq!(r.accuracy["en"].error, b.accuracy["en"].error);
         assert_eq!(r.performance.accelerated, b.performance.accelerated);
+        // Hash checks apply to the fork's files only.
+        let q8 = &fork.files["Q8_0"];
+        assert_eq!(
+            fork_file_expectation(&fork.repository, &q8.filename),
+            Some((q8.sha256.as_str(), q8.size))
+        );
+        let base_q8 = &base.files["Q8_0"].filename;
+        assert_eq!(fork_file_expectation(&base.repository, base_q8), None);
+        assert_eq!(fork_file_expectation(&base.repository, &q8.filename), None);
+    }
+
+    #[test]
+    fn fork_models_do_not_collide_with_the_package() {
+        // Short ids key results and the frontend's maps; repos key HF lookups;
+        // a filename shared across models would make a local import ambiguous.
+        let mut ids = HashSet::new();
+        let mut repos = HashSet::new();
+        for m in &ROOT.models {
+            assert!(ids.insert(m.id.as_str()), "duplicate catalog id {}", m.id);
+            if m.role == "asr" {
+                assert!(
+                    repos.insert(m.repository.as_str()),
+                    "duplicate repo {}",
+                    m.repository
+                );
+            }
+        }
+        for fork in ROOT.models.iter().filter(|m| ROOT.fork_ids.contains(&m.id)) {
+            for f in fork.files.values() {
+                let owners = ROOT
+                    .models
+                    .iter()
+                    .filter(|m| m.files.values().any(|o| o.filename == f.filename))
+                    .count();
+                assert_eq!(owners, 1, "{} is listed by another model", f.filename);
+            }
+        }
+        assert!(!ROOT.fork_ids.is_empty());
     }
 
     #[test]

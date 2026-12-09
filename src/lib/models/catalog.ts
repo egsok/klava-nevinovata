@@ -98,11 +98,14 @@ export const gradeFor = (model: GradedModel, language: string): Grade => {
     return { letter: "none", label: "—", unsupported: true };
   const lang = languageIdentity(language);
   if (
-    ((model.id === BREEZE ||
-      model.id === "breeze-asr" ||
-      model.id === GIGAAM_ML2_RUEN) &&
+    ((model.id === BREEZE || model.id === "breeze-asr") &&
       (lang === "ru" || lang === "en")) ||
-    ((model.id === TURBO || model.id === "turbo") && lang === "ru")
+    // ru+en Multilingual v2: Russian on par with Breeze on Egor's corpus;
+    // English keeps the base model's measured grade (its row is unchanged).
+    ((model.id === TURBO ||
+      model.id === "turbo" ||
+      model.id === GIGAAM_ML2_RUEN) &&
+      lang === "ru")
   )
     return { letter: "A", label: "A−", editorial: true };
   const error = errorFor(model, language);

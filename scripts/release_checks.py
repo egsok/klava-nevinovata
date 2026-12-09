@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -30,7 +31,16 @@ def setup_name(version):
     return f"klava-nevinovata_{version}_x64-setup.exe"
 
 
+def check_fork_models(path=ROOT / "src-tauri/src/catalog/fork-models.json"):
+    """The fork's own models download at their revision: it must be a commit, not a branch
+    (`main` can move; the catalog hashes are pinned to the published bytes)."""
+    for model in read(path)["models"]:
+        require(re.fullmatch(r"[0-9a-f]{40}", model["revision"]),
+                f"Fork model {model['id']} must pin an HF commit, not {model['revision']!r}")
+
+
 def check_source(pin):
+    check_fork_models()
     version = pin["version"]
     config = read(ROOT / "src-tauri/tauri.conf.json")
     require(config["version"] == version, "Tag configuration and candidate version differ")

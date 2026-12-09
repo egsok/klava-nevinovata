@@ -40,6 +40,16 @@ class Promotion(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "receipt"):
             checks.check_candidate(self.work, dict(self.pin, attempt="2"))
 
+    def test_fork_models_must_pin_a_commit(self):
+        path = self.work / "fork-models.json"
+        for revision, ok in (("a" * 40, True), ("main", False), ("A" * 40, False), ("a" * 39, False)):
+            packages.write_json(path, {"models": [{"id": "m", "revision": revision}]})
+            if ok:
+                checks.check_fork_models(path)
+            else:
+                with self.assertRaisesRegex(ValueError, "must pin an HF commit"):
+                    checks.check_fork_models(path)
+
     def test_run_identity_includes_event_workflow_branch_commit_attempt(self):
         good = dict(id=123, run_attempt=1, path=".github/workflows/personal-windows.yml",
                     event="push", status="completed", conclusion="success", head_sha=self.pin["commit"],
