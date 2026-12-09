@@ -20,7 +20,9 @@ jobs:
               group: mac-arm,
             }
           - {
-              platform: macos-latest,
+              # Intel runner pool: macos-latest is Apple Silicon and its
+              # queue cancelled this job ten times on 08-09.12.2026.
+              platform: macos-15-intel,
               target: x86_64-apple-darwin,
               args: "--target x86_64-apple-darwin",
               group: mac-intel,
