@@ -12,6 +12,7 @@ import {
   type MachineTier,
 } from "@handy-computer/models";
 import type { GradeLetter } from "@/components/shared/GradeChip";
+import forkCatalog from "../../../src-tauri/src/catalog/fork-models.json";
 
 export type { CatalogModel, MachineTier };
 export type GradedModel = Pick<CatalogModel, "id" | "languages" | "family">;
@@ -19,23 +20,43 @@ export type GradedModel = Pick<CatalogModel, "id" | "languages" | "family">;
 const M = catalog.methodology;
 export const BREEZE = "Breeze-ASR-25";
 export const TURBO = "whisper-large-v3-turbo";
+export const GIGAAM_V4 = "gigaam-v4-e2e-rnnt";
+export const GIGAAM_ML2_RUEN = "gigaam-multilingual-v2-ruen-e2e-rnnt";
+
+/**
+ * The fork's own models (src-tauri/src/catalog/fork-models.json, also loaded
+ * by the app): modified copies of a package model, published from the fork's
+ * HF repos. Benchmark results are the base model's, except the languages the
+ * change affects.
+ */
+type ForkModel = CatalogModel & {
+  basedOn: string;
+  changedLanguages: string[];
+};
+const FORK_MODELS = forkCatalog.models as unknown as ForkModel[];
+const FORK_BY_ID = new Map(FORK_MODELS.map((m) => [m.id, m]));
+
+/** The package model whose benchmark results apply to this one. */
+const resultsId = (id: string) => FORK_BY_ID.get(id)?.basedOn ?? id;
 
 // Keep upstream benchmark results intact. The fork also supports Russian
 // dictation with Breeze, including mixed Russian and English speech.
-export const ASR_MODELS = catalog.models
-  .filter((m) => m.role === "asr")
-  .map((m) =>
-    m.id === BREEZE && !m.languages.includes("ru")
-      ? { ...m, languages: [...m.languages, "ru"] }
-      : m,
-  );
+export const ASR_MODELS = [
+  ...catalog.models
+    .filter((m) => m.role === "asr")
+    .map((m) =>
+      m.id === BREEZE && !m.languages.includes("ru")
+        ? { ...m, languages: [...m.languages, "ru"] }
+        : m,
+    ),
+  ...FORK_MODELS,
+];
 export const ASR_BY_REPO = new Map(ASR_MODELS.map((m) => [m.repository, m]));
 
-export const GIGAAM_V4 = "gigaam-v4-e2e-rnnt";
-
 // The package doesn't curate GigaAM v4 yet; the fork offers it in the main
-// list for Russian with English (Egor's dictation check, 08.12.2026).
-const FORK_CURATED = new Set([GIGAAM_V4]);
+// list for Russian with English (Egor's dictation check, 08.12.2026). The
+// ru+en Multilingual v2 matched Breeze on Egor's asr_eval corpus (09.12.2026).
+const FORK_CURATED = new Set([GIGAAM_V4, GIGAAM_ML2_RUEN]);
 
 /** Curated by the package, or by the fork on top of it. */
 export const isCurated = (m: Pick<CatalogModel, "id" | "curated">) =>
@@ -48,8 +69,12 @@ export const CURATED_ASR = ASR_MODELS.filter(isCurated);
 export const errorFor = (
   model: GradedModel,
   language: string,
-): number | undefined =>
-  catalog.data.results[model.id]?.accuracy[languageIdentity(language)]?.error;
+): number | undefined => {
+  const lang = languageIdentity(language);
+  if (FORK_BY_ID.get(model.id)?.changedLanguages.includes(lang))
+    return undefined;
+  return catalog.data.results[resultsId(model.id)]?.accuracy[lang]?.error;
+};
 
 export interface Grade {
   letter: GradeLetter;
@@ -73,7 +98,9 @@ export const gradeFor = (model: GradedModel, language: string): Grade => {
     return { letter: "none", label: "—", unsupported: true };
   const lang = languageIdentity(language);
   if (
-    ((model.id === BREEZE || model.id === "breeze-asr") &&
+    ((model.id === BREEZE ||
+      model.id === "breeze-asr" ||
+      model.id === GIGAAM_ML2_RUEN) &&
       (lang === "ru" || lang === "en")) ||
     ((model.id === TURBO || model.id === "turbo") && lang === "ru")
   )
@@ -89,8 +116,13 @@ export const gradeForError = (error: number): Grade => {
 };
 
 /** Seconds after a 30-second dictation, on this machine's tier. */
-const waitFor = (model: CatalogModel, tier: MachineTier): number | undefined =>
-  catalog.modelWaitSeconds(model, tier);
+export const waitFor = (
+  model: Pick<CatalogModel, "id">,
+  tier: MachineTier,
+): number | undefined => {
+  const measured = catalog.getModel(resultsId(model.id));
+  return measured && catalog.modelWaitSeconds(measured, tier);
+};
 
 /** Several languages: the geometric mean of their errors. */
 export const geoMean = (xs: number[]) =>

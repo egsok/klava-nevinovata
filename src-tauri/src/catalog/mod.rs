@@ -5,7 +5,8 @@
 //! keeps the two identical). It lists every model transcribe.cpp publishes,
 //! with pinned revisions, per-quant hashes and benchmark results, and marks
 //! the curated subset. It is compiled into the binary so Handy ships a
-//! complete model list with zero network access.
+//! complete model list with zero network access. The fork's own models
+//! (`fork-models.json`, see `ForkModel`) are appended to it at load.
 //!
 //! Every supported transcription model is offered for download and mirrored
 //! at the package's default quant, independently of recommendation ranking.
@@ -116,7 +117,28 @@ struct CatalogFile {
     sha256: String,
 }
 
-#[derive(Deserialize, Default)]
+/// `fork-models.json`: models the fork publishes from its own HF repos. Each is
+/// a modified copy of a package model (`basedOn`), written in the package's
+/// model format. Kept out of `catalog.json` so that copy still matches the
+/// package byte for byte (`bun run check:catalog`).
+#[derive(Deserialize)]
+struct ForkCatalog {
+    models: Vec<ForkModel>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ForkModel {
+    #[serde(flatten)]
+    model: CatalogModel,
+    /// Catalog id of the package model this one is derived from.
+    based_on: String,
+    /// Languages the fork's change affects. Their benchmark results aren't
+    /// inherited from the base model; every other language behaves the same.
+    changed_languages: Vec<String>,
+}
+
+#[derive(Deserialize, Default, Clone)]
 struct ModelResults {
     /// Error percent per language identity, measured at the default quant.
     #[serde(default)]
@@ -125,12 +147,12 @@ struct ModelResults {
     performance: Performance,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct AccuracyCell {
     error: f64,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone)]
 struct Performance {
     /// Real-time factor on the benchmark GPU (Vulkan).
     accelerated: Option<f64>,
@@ -315,6 +337,27 @@ static ROOT: Lazy<CatalogRoot> = Lazy::new(|| {
         if !breeze.languages.iter().any(|l| l == "ru") {
             breeze.languages.push("ru".to_string());
         }
+    }
+    let fork: ForkCatalog = serde_json::from_str(include_str!("fork-models.json"))
+        .expect("bundled fork-models.json is valid JSON matching the catalog schema");
+    for f in fork.models {
+        assert!(
+            root.models.iter().any(|m| m.id == f.based_on),
+            "fork model {} is based on {}, which the catalog lacks",
+            f.model.id,
+            f.based_on
+        );
+        let base = root.results.get(&f.based_on).cloned().unwrap_or_default();
+        let results = ModelResults {
+            accuracy: base
+                .accuracy
+                .into_iter()
+                .filter(|(language, _)| !f.changed_languages.contains(language))
+                .collect(),
+            performance: base.performance,
+        };
+        root.results.insert(f.model.id.clone(), results);
+        root.models.push(f.model);
     }
     root
 });
@@ -637,6 +680,38 @@ mod tests {
             "catalog architecture(s) missing from KNOWN_ARCHES: {:?}",
             missing
         );
+    }
+
+    #[test]
+    fn fork_ruen_model_is_offered_from_its_own_files() {
+        const BASE: &str = "gigaam-multilingual-v2-e2e-rnnt";
+        const FORK: &str = "gigaam-multilingual-v2-ruen-e2e-rnnt";
+        let base = transcription_models().find(|m| m.id == BASE).unwrap();
+        let fork = transcription_models().find(|m| m.id == FORK).unwrap();
+        let desc = CATALOG
+            .iter()
+            .find(|d| d.id == format!("{}/{FORK}-Q8_0.gguf", fork.repository))
+            .expect("the ru+en model is offered at Q8_0");
+        // A file of its own: a catalog filename or repo shared with the base
+        // would let the base model's download (or HF cache) stand in for it.
+        assert_ne!(fork.repository, base.repository);
+        for f in fork.files.values() {
+            assert!(base.files.values().all(|b| b.filename != f.filename));
+            assert!(base.files.values().all(|b| b.sha256 != f.sha256));
+            let (d, _) = file_in_catalog(&f.filename, Some(&fork.repository)).unwrap();
+            assert_eq!(d.id, desc.id);
+        }
+        // Same engine-facing model: only one language-embedding row differs.
+        assert_eq!(fork.family, base.family);
+        assert_eq!(fork.languages, base.languages);
+        assert_eq!(fork.min_engine, base.min_engine);
+        assert_eq!(desc.caps.supports_language_detect, Some(false));
+        // Results: the base model's, except Russian, which the change affects.
+        let (b, r) = (&ROOT.results[BASE], &ROOT.results[FORK]);
+        assert!(b.accuracy.contains_key("ru") && !r.accuracy.contains_key("ru"));
+        assert_eq!(r.accuracy.len(), b.accuracy.len() - 1);
+        assert_eq!(r.accuracy["en"].error, b.accuracy["en"].error);
+        assert_eq!(r.performance.accelerated, b.performance.accelerated);
     }
 
     #[test]

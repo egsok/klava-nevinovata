@@ -25,7 +25,8 @@
     "dictationModels": {
       "breeze": "Het model is oorspronkelijk geoptimaliseerd voor Taiwanees Mandarijn. Het herkent Russische spraak met Engelse woorden en uitdrukkingen heel goed.",
       "turbo": "Dicteer je afwisselend in het Russisch en Engels, kies dan Russisch als herkenningstaal en gebruik de transcriptieprompt V3 — Ru-En. De nauwkeurigheid is dan vergelijkbaar met die van Breeze-ASR-25.",
-      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it.",
+      "gigaamMultilingualRuEn": "Multilingual v2 tuned for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Niet officieel ondersteund",
     "migration": {

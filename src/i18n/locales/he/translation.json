@@ -25,7 +25,8 @@
     "dictationModels": {
       "breeze": "המודל הותאם במקור למנדרינית של טאיוואן. הוא מזהה היטב דיבור ברוסית שמשולבים בו מילים וביטויים באנגלית.",
       "turbo": "בהכתבה המשלבת רוסית ואנגלית, יש לבחור ברוסית כשפת הזיהוי ולהשתמש בהנחיית התמלול V3 — Ru-En. כך מתקבל דיוק דומה לזה של Breeze-ASR-25.",
-      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it.",
+      "gigaamMultilingualRuEn": "Multilingual v2 tuned for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "לא נתמך באופן רשמי",
     "migration": {

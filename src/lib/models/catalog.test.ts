@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import {
+  ASR_BY_REPO,
+  ASR_MODELS,
   CURATED_ASR,
   BREEZE,
+  GIGAAM_ML2_RUEN,
   GIGAAM_V4,
   TURBO,
   errorFor,
   groupModels,
   picksFor,
+  waitFor,
 } from "./catalog";
 import { makeGrading } from "./grading";
 
@@ -49,3 +53,32 @@ assert.ok(
 assert.ok(
   !picksFor(["ru"], (m) => m.id !== BREEZE).some((p) => p.model.id === BREEZE),
 );
+// GigaAM Multilingual v2 ru+en (fork-models.json): its own repo, in the main
+// list, graded like Breeze for Russian with English; Breeze stays the pick.
+const ruen = CURATED_ASR.find((m) => m.id === GIGAAM_ML2_RUEN);
+const ml2 = ASR_MODELS.find((m) => m.id === "gigaam-multilingual-v2-e2e-rnnt")!;
+assert.ok(ruen, "the fork offers the ru+en Multilingual v2 in the main list");
+assert.notEqual(ruen.repository, ml2.repository);
+assert.equal(ASR_BY_REPO.get(ruen.repository)?.id, GIGAAM_ML2_RUEN);
+assert.equal(ASR_BY_REPO.get(ml2.repository)?.id, ml2.id);
+assert.ok(
+  groupModels(["ru", "en"], "cpu", CURATED_ASR, ruEnPicks).others.some(
+    (r) => r.model.id === GIGAAM_ML2_RUEN,
+  ),
+);
+for (const langs of [["ru"], ["ru", "en"]]) {
+  const grading = makeGrading(
+    langs,
+    "cpu",
+    picksFor(langs, () => true),
+  );
+  assert.equal(grading.overall(ruen).label, "A−");
+  assert.equal(grading.grade(ruen, "ru").editorial, true);
+  assert.equal(grading.wait(ruen), grading.wait(ml2));
+}
+// Only the Russian row changed: no inherited Russian error, the rest is the base's.
+assert.equal(errorFor(ruen, "ru"), undefined);
+assert.ok(errorFor(ml2, "ru") != null);
+assert.equal(errorFor(ruen, "fr"), errorFor(ml2, "fr"));
+assert.ok(waitFor(ruen, "cpu") != null);
+assert.equal(waitFor(ruen, "cpu"), waitFor(ml2, "cpu"));

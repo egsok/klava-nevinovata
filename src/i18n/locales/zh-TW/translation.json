@@ -25,7 +25,8 @@
     "dictationModels": {
       "breeze": "模型最初針對臺灣華語進行最佳化，也很擅長辨識夾雜英語單字和片語的俄語。",
       "turbo": "聽寫俄英混合語音時，請將辨識語言設為俄語，並選用 V3 — Ru-En 轉錄提示詞。這樣就能得到與 Breeze-ASR-25 相當的準確度。",
-      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it.",
+      "gigaamMultilingualRuEn": "Multilingual v2 tuned for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "官方不支援",
     "migration": {

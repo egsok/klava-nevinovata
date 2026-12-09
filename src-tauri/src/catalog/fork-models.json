@@ -1,0 +1,83 @@
+{
+  "models": [
+    {
+      "id": "gigaam-multilingual-v2-ruen-e2e-rnnt",
+      "basedOn": "gigaam-multilingual-v2-e2e-rnnt",
+      "changedLanguages": ["ru"],
+      "name": "GigaAM Multilingual v2 ru+en E2E-RNN-T",
+      "description": "GigaAM Multilingual v2 for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original model.",
+      "repository": "egsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf",
+      "revision": "main",
+      "previousRevisions": [],
+      "license": "mit",
+      "family": "gigaam",
+      "parameters": "776M",
+      "languages": [
+        "ru",
+        "en",
+        "kk",
+        "ky",
+        "uz",
+        "be",
+        "fr",
+        "es",
+        "ba",
+        "ka",
+        "hy",
+        "ro",
+        "tk",
+        "az",
+        "tg",
+        "de",
+        "it",
+        "nl",
+        "pl",
+        "pt",
+        "tt"
+      ],
+      "capabilities": {
+        "streaming": false,
+        "translate": false,
+        "languageDetection": false,
+        "timestamps": true,
+        "diarize": false
+      },
+      "streaming": null,
+      "translation": null,
+      "timestampGranularities": ["token"],
+      "maxAudioSeconds": null,
+      "longFormStrategy": "chunked-unbounded",
+      "quant": "Q8_0",
+      "role": "asr",
+      "curated": false,
+      "minEngine": "0.6.0",
+      "files": {
+        "F16": {
+          "filename": "gigaam-multilingual-v2-ruen-e2e-rnnt-F16.gguf",
+          "size": 1554223552,
+          "sha256": "f93f47e1524c460f0a99cb6811bf0fe16f52a22037f18bfc47054a66a0ea30e4"
+        },
+        "Q8_0": {
+          "filename": "gigaam-multilingual-v2-ruen-e2e-rnnt-Q8_0.gguf",
+          "size": 827548800,
+          "sha256": "93b4e2af6c5c11222fcd2c57995c69536620676ea08df73f1d48275ab732d6a3"
+        },
+        "Q6_K": {
+          "filename": "gigaam-multilingual-v2-ruen-e2e-rnnt-Q6_K.gguf",
+          "size": 641640064,
+          "sha256": "6028c42d18049680b6bbea4816cabed05f7a8c88d1c481b4b15f347ac0a8c075"
+        },
+        "Q5_K_M": {
+          "filename": "gigaam-multilingual-v2-ruen-e2e-rnnt-Q5_K_M.gguf",
+          "size": 555713664,
+          "sha256": "f1c0a119f88af8593810ad0874ea3557d9ada81af01a36df08e93de5f7dd73f4"
+        },
+        "Q4_K_M": {
+          "filename": "gigaam-multilingual-v2-ruen-e2e-rnnt-Q4_K_M.gguf",
+          "size": 465101952,
+          "sha256": "29146589bb576b6e813dd2a68c38bfd98d81d92138020178169f7ff4a55bb425"
+        }
+      }
+    }
+  ]
+}

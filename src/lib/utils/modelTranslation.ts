@@ -1,6 +1,12 @@
 import type { TFunction } from "i18next";
 import type { ModelInfo } from "@/bindings";
-import { ASR_BY_REPO, BREEZE, GIGAAM_V4, TURBO } from "@/lib/models/catalog";
+import {
+  ASR_BY_REPO,
+  BREEZE,
+  GIGAAM_ML2_RUEN,
+  GIGAAM_V4,
+  TURBO,
+} from "@/lib/models/catalog";
 import { repoIdOf } from "@/lib/models/retired";
 
 export function dictationModelDescription(id: string, t: TFunction) {
@@ -9,6 +15,8 @@ export function dictationModelDescription(id: string, t: TFunction) {
   if (id === TURBO || id === "turbo")
     return t("onboarding.dictationModels.turbo");
   if (id === GIGAAM_V4) return t("onboarding.dictationModels.gigaamV4");
+  if (id === GIGAAM_ML2_RUEN)
+    return t("onboarding.dictationModels.gigaamMultilingualRuEn");
 }
 
 /**
