@@ -6,7 +6,7 @@
       "changedLanguages": ["ru"],
       "name": "GigaAM Multilingual v2 ru+en E2E-RNN-T",
       "description": "GigaAM Multilingual v2 for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original model.",
-      "repository": "egsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf",
+      "repository": "egorsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf",
       "revision": "main",
       "previousRevisions": [],
       "license": "mit",

@@ -2762,7 +2762,7 @@ mod tests {
 
         // The fork's ru+en model: a models-dir copy with foreign bytes doesn't
         // count. A package model's copy keeps upstream's "exists" rule.
-        let fork_repo = "egsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf";
+        let fork_repo = "egorsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf";
         let fork_file = "gigaam-multilingual-v2-ruen-e2e-rnnt-Q8_0.gguf";
         let local = dir.path().join(fork_file);
         fs::write(&local, b"not the model").unwrap();
