@@ -1036,9 +1036,9 @@
     }
   },
   "overlay": {
-    "transcribing": "Расшифровка...",
-    "processing": "Обработка...",
-    "loadingModel": "Загрузка модели..."
+    "transcribing": "Расшифровка",
+    "processing": "Обработка",
+    "loadingModel": "Грузим модель"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} может блокировать 1 сочетание клавиш",
