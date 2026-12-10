@@ -294,6 +294,102 @@ mod tests {
         assert_eq!(result, vec![32]);
     }
 
+    /// `secs` of a quiet room (RMS 0.001) with a soft voice (0.006) over `voice`.
+    fn room(secs: usize, voice: std::ops::Range<usize>) -> Vec<f32> {
+        let mut audio = vec![0.001; secs * 16_000];
+        audio[voice].fill(0.006);
+        audio
+    }
+
+    #[test]
+    fn soft_speech_chunk_between_silent_ones_is_the_only_one_decoded() {
+        // Three 10 s chunks; only the middle one holds a 1 s soft phrase.
+        let chunks = [
+            room(10, 0..0),
+            room(10, 4 * 16_000..5 * 16_000),
+            room(10, 0..0),
+        ];
+        let audio = chunks.concat();
+        // The whole-file check before the model loads lets the import in.
+        assert!(!is_near_silent(&audio));
+        let control = Control::default();
+        let decoded = decode_background_chunks(
+            &audio,
+            false,
+            Some("quiet.wav"),
+            &control,
+            |piece| piece.map(|_| chunks.to_vec()).unwrap_or_default(),
+            Ok,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(decoded, vec![chunks[1].clone()]);
+        assert_eq!(control.done.get(), audio.len());
+    }
+
+    #[test]
+    fn short_word_beside_a_cut_is_decoded_once() {
+        // A 350 ms word ending one chunk, or starting the next; the cut
+        // itself falls in the pause next to it.
+        for word_first in [false, true] {
+            let (first, second) = if word_first {
+                (room(5, 0..0), room(5, 0..5_600))
+            } else {
+                (room(5, 5 * 16_000 - 5_600..5 * 16_000), room(5, 0..0))
+            };
+            let audio = [first.clone(), second.clone()].concat();
+            assert!(!is_near_silent(&audio));
+            let control = Control::default();
+            let decoded = decode_background_chunks(
+                &audio,
+                false,
+                Some("word.wav"),
+                &control,
+                |piece| {
+                    piece
+                        .map(|_| vec![first.clone(), second.clone()])
+                        .unwrap_or_default()
+                },
+                |chunk| Ok(chunk.iter().filter(|&&s| s == 0.006).count()),
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(decoded, vec![5_600], "word first: {word_first}");
+            assert_eq!(control.done.get(), audio.len());
+        }
+    }
+
+    #[test]
+    fn soft_word_split_by_a_cut_is_judged_per_chunk() {
+        // The chunker cuts in VAD pauses; should a cut land inside a short
+        // soft word anyway, each half faces the gate alone. 175 ms on each
+        // side is under ten frames and too little for the chunk's RMS, so
+        // the word is lost though the whole file passes the gate.
+        let half = 2_800;
+        let first = room(5, 5 * 16_000 - half..5 * 16_000);
+        let second = room(5, 0..half);
+        let audio = [first.clone(), second.clone()].concat();
+        assert!(!is_near_silent(&audio));
+        assert!(is_near_silent(&first) && is_near_silent(&second));
+        let control = Control::default();
+        let decoded = decode_background_chunks(
+            &audio,
+            false,
+            Some("split.wav"),
+            &control,
+            |piece| {
+                piece
+                    .map(|_| vec![first.clone(), second.clone()])
+                    .unwrap_or_default()
+            },
+            |chunk| Ok(chunk.len()),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(decoded.is_empty());
+        assert_eq!(control.done.get(), audio.len());
+    }
+
     #[test]
     fn foreign_cancels_do_not_fail_whole_retry_but_own_cancel_stops_it() {
         let control = Control::default();
