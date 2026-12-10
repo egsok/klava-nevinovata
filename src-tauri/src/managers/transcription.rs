@@ -1678,9 +1678,10 @@ const GATE_FRAME: usize = 480;
 /// `GATE_WINDOW_FRAMES` consecutive full frames reach the RMS threshold: a
 /// soft voice between long pauses (or behind a hardware noise gate) has speech
 /// level inside its phrases, but the pauses pull the whole-buffer RMS down.
-/// 120 ms of sound within 180 ms; a lone click or tap is shorter.
-const GATE_WINDOW_FRAMES: u32 = 6;
-const GATE_ACTIVE_FRAMES: u32 = 4;
+/// 300 ms of sound within 420 ms; a breath, a knock or a run of keystrokes in
+/// a quiet room is shorter or sparser.
+const GATE_WINDOW_FRAMES: u32 = 14;
+const GATE_ACTIVE_FRAMES: u32 = 10;
 
 /// Shared by ordinary batch decoding, a background file before its model
 /// loads, and each background chunk. One pass, no allocation; stops at the
@@ -1689,15 +1690,16 @@ fn is_near_silent(audio: &[f32]) -> bool {
     if audio.is_empty() {
         return true;
     }
-    let window = (1u8 << GATE_WINDOW_FRAMES) - 1;
+    let window = (1u16 << GATE_WINDOW_FRAMES) - 1;
     let mut total = 0.0f64;
-    let mut active = 0u8; // the last GATE_WINDOW_FRAMES full frames, newest in bit 0
+    let mut active = 0u16; // the last GATE_WINDOW_FRAMES full frames, newest in bit 0
     for frame in audio.chunks(GATE_FRAME) {
         let energy: f64 = frame.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
         total += energy;
         // A shorter tail counts towards the whole-buffer RMS only.
         if frame.len() == GATE_FRAME {
-            active = ((active << 1) | u8::from(reaches_rms_threshold(energy, GATE_FRAME))) & window;
+            active =
+                ((active << 1) | u16::from(reaches_rms_threshold(energy, GATE_FRAME))) & window;
             if active.count_ones() >= GATE_ACTIVE_FRAMES {
                 return false;
             }
@@ -2313,7 +2315,7 @@ mod tests {
     }
 
     #[test]
-    fn silence_gate_needs_four_active_frames_within_six() {
+    fn silence_gate_needs_ten_active_frames_within_fourteen() {
         let start = 16_000 * 5 / F * F; // a frame boundary in the middle
         let with = |pattern: &str| {
             let mut audio = quiet_room(10, 0..0, 0.0);
@@ -2324,18 +2326,18 @@ mod tests {
             }
             is_near_silent(&audio)
         };
-        assert!(with("AAA"));
-        assert!(with("AqAqAq"));
-        assert!(!with("AAAA"));
-        assert!(!with("AqAqAA"));
-        assert!(!with("AAqqAA"));
-        // Four active frames, but never four within six.
-        assert!(with("AAqqqqAA"));
-        assert!(with("AqqqqqAqqqqqAqqqqqA"));
+        assert!(with("AAAAAAAAA"));
+        assert!(with("AqAqAqAqAqAqAq"));
+        assert!(!with("AAAAAAAAAA"));
+        assert!(!with("AAAAAqqqqAAAAA"));
+        assert!(!with("AqAqAqAqAAAAAA"));
+        // Ten active frames, but never ten within fourteen.
+        assert!(with("AAAAAqqqqqAAAAA"));
+        assert!(with("AqAqAqAqAqAqAqAqAqA"));
         // The first frames of a recording form a window of their own.
-        let mut audio = quiet_room(10, 0..4 * F, 0.02);
+        let mut audio = quiet_room(10, 0..10 * F, 0.02);
         assert!(!is_near_silent(&audio));
-        audio[3 * F..4 * F].fill(0.001);
+        audio[9 * F..10 * F].fill(0.001);
         assert!(is_near_silent(&audio));
     }
 
@@ -2349,39 +2351,45 @@ mod tests {
                 at + offset..at + offset + 160,
                 0.1
             )));
-            // 150 ms of sound covers four full frames at any phase.
+            // 240 ms of sound touches nine frames at most.
+            assert!(is_near_silent(&quiet_room(
+                10,
+                at + offset..at + offset + 3840,
+                0.02
+            )));
+            // 330 ms of sound covers ten full frames at any phase.
             assert!(!is_near_silent(&quiet_room(
                 10,
-                at + offset..at + offset + 2400,
+                at + offset..at + offset + 5280,
                 0.02
             )));
         }
-        // Exactly four frames just over the threshold pass only when aligned:
-        // shifted by half a frame they fill three, and two halves too quiet.
+        // Exactly ten frames just over the threshold pass only when aligned:
+        // shifted by half a frame they fill nine, and two halves too quiet.
         let at = at / F * F;
-        assert!(!is_near_silent(&quiet_room(10, at..at + 4 * F, 0.006)));
+        assert!(!is_near_silent(&quiet_room(10, at..at + 10 * F, 0.006)));
         assert!(is_near_silent(&quiet_room(
             10,
-            at + F / 2..at + F / 2 + 4 * F,
+            at + F / 2..at + F / 2 + 10 * F,
             0.006
         )));
     }
 
     #[test]
     fn silence_gate_counts_only_full_frames_and_keeps_short_clips_on_the_rms_rule() {
-        // Three active frames and an incomplete fourth at the end.
+        // Nine active frames and an incomplete tenth at the end.
         let mut audio = vec![0.001; 333 * F];
-        audio.extend(std::iter::repeat_n(0.02, 4 * F - 1));
+        audio.extend(std::iter::repeat_n(0.02, 10 * F - 1));
         assert!(is_near_silent(&audio));
         audio.push(0.02);
         assert!(!is_near_silent(&audio));
-        // Under 120 ms there are no four full frames: only the whole-buffer
-        // RMS decides, as before. 90 ms at 0.0055 then 30 ms of silence less
-        // a sample: RMS 0.00476.
-        let mut clip = vec![0.0055; 3 * F];
+        // Under 300 ms there are no ten full frames: only the whole-buffer
+        // RMS decides, as before. 270 ms at 0.0051 then 30 ms of silence less
+        // a sample: RMS 0.00484.
+        let mut clip = vec![0.0051; 9 * F];
         clip.extend(std::iter::repeat_n(0.0, F - 1));
         assert!(is_near_silent(&clip));
-        assert!(!is_near_silent(&clip[..3 * F]));
+        assert!(!is_near_silent(&clip[..9 * F]));
     }
 
     #[test]
@@ -2393,9 +2401,9 @@ mod tests {
         for (scale, silent) in [(1.0001, false), (0.9999, true)] {
             // The whole buffer ...
             assert_eq!(is_near_silent(&[level * scale; 64]), silent);
-            // ... and four frames in a quiet room.
+            // ... and ten frames in a quiet room.
             assert_eq!(
-                is_near_silent(&quiet_room(10, 34 * F..38 * F, level * scale)),
+                is_near_silent(&quiet_room(10, 34 * F..44 * F, level * scale)),
                 silent,
                 "{scale}"
             );

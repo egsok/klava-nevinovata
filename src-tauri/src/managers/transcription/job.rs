@@ -329,12 +329,12 @@ mod tests {
 
     #[test]
     fn short_word_at_a_cut_is_decoded_once() {
-        // A 200 ms word ending one chunk, or starting the next.
+        // A 350 ms word ending one chunk, or starting the next.
         for word_first in [false, true] {
             let (first, second) = if word_first {
-                (room(5, 0..0), room(5, 0..3_200))
+                (room(5, 0..0), room(5, 0..5_600))
             } else {
-                (room(5, 5 * 16_000 - 3_200..5 * 16_000), room(5, 0..0))
+                (room(5, 5 * 16_000 - 5_600..5 * 16_000), room(5, 0..0))
             };
             let audio = [first.clone(), second.clone()].concat();
             assert!(!is_near_silent(&audio));
@@ -353,7 +353,7 @@ mod tests {
             )
             .unwrap()
             .unwrap();
-            assert_eq!(decoded, vec![3_200], "word first: {word_first}");
+            assert_eq!(decoded, vec![5_600], "word first: {word_first}");
             assert_eq!(control.done.get(), audio.len());
         }
     }
