@@ -294,6 +294,70 @@ mod tests {
         assert_eq!(result, vec![32]);
     }
 
+    /// `secs` of a quiet room (RMS 0.001) with a soft voice (0.006) over `voice`.
+    fn room(secs: usize, voice: std::ops::Range<usize>) -> Vec<f32> {
+        let mut audio = vec![0.001; secs * 16_000];
+        audio[voice].fill(0.006);
+        audio
+    }
+
+    #[test]
+    fn soft_speech_chunk_between_silent_ones_is_the_only_one_decoded() {
+        // Three 10 s chunks; only the middle one holds a 1 s soft phrase.
+        let chunks = [
+            room(10, 0..0),
+            room(10, 4 * 16_000..5 * 16_000),
+            room(10, 0..0),
+        ];
+        let audio = chunks.concat();
+        // The whole-file check before the model loads lets the import in.
+        assert!(!is_near_silent(&audio));
+        let control = Control::default();
+        let decoded = decode_background_chunks(
+            &audio,
+            false,
+            Some("quiet.wav"),
+            &control,
+            |piece| piece.map(|_| chunks.to_vec()).unwrap_or_default(),
+            Ok,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(decoded, vec![chunks[1].clone()]);
+        assert_eq!(control.done.get(), audio.len());
+    }
+
+    #[test]
+    fn short_word_at_a_cut_is_decoded_once() {
+        // A 200 ms word ending one chunk, or starting the next.
+        for word_first in [false, true] {
+            let (first, second) = if word_first {
+                (room(5, 0..0), room(5, 0..3_200))
+            } else {
+                (room(5, 5 * 16_000 - 3_200..5 * 16_000), room(5, 0..0))
+            };
+            let audio = [first.clone(), second.clone()].concat();
+            assert!(!is_near_silent(&audio));
+            let control = Control::default();
+            let decoded = decode_background_chunks(
+                &audio,
+                false,
+                Some("word.wav"),
+                &control,
+                |piece| {
+                    piece
+                        .map(|_| vec![first.clone(), second.clone()])
+                        .unwrap_or_default()
+                },
+                |chunk| Ok(chunk.iter().filter(|&&s| s == 0.006).count()),
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(decoded, vec![3_200], "word first: {word_first}");
+            assert_eq!(control.done.get(), audio.len());
+        }
+    }
+
     #[test]
     fn foreign_cancels_do_not_fail_whole_retry_but_own_cancel_stops_it() {
         let control = Control::default();

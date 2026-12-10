@@ -1669,12 +1669,47 @@ fn fork_run_options(
     }
 }
 
-/// Shared by ordinary batch decoding and each background chunk.
+/// RMS a whole buffer needs to reach the decoder (−46 dBFS). Whisper makes up
+/// plausible phrases on audio with no speech in it, so near-silence is cut.
+const RMS_SILENCE_THRESHOLD: f64 = 0.005;
+/// A 30 ms frame at 16 kHz.
+const GATE_FRAME: usize = 480;
+/// A quiet recording still passes when `GATE_ACTIVE_FRAMES` of any
+/// `GATE_WINDOW_FRAMES` consecutive full frames reach the RMS threshold: a
+/// soft voice between long pauses (or behind a hardware noise gate) has speech
+/// level inside its phrases, but the pauses pull the whole-buffer RMS down.
+/// 120 ms of sound within 180 ms; a lone click or tap is shorter.
+const GATE_WINDOW_FRAMES: u32 = 6;
+const GATE_ACTIVE_FRAMES: u32 = 4;
+
+/// Shared by ordinary batch decoding, a background file before its model
+/// loads, and each background chunk. One pass, no allocation; stops at the
+/// first window with enough active frames.
 fn is_near_silent(audio: &[f32]) -> bool {
-    const RMS_SILENCE_THRESHOLD: f32 = 0.005;
-    audio.is_empty()
-        || (audio.iter().map(|&s| s * s).sum::<f32>() / audio.len() as f32).sqrt()
-            < RMS_SILENCE_THRESHOLD
+    if audio.is_empty() {
+        return true;
+    }
+    let window = (1u8 << GATE_WINDOW_FRAMES) - 1;
+    let mut total = 0.0f64;
+    let mut active = 0u8; // the last GATE_WINDOW_FRAMES full frames, newest in bit 0
+    for frame in audio.chunks(GATE_FRAME) {
+        let energy: f64 = frame.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+        total += energy;
+        // A shorter tail counts towards the whole-buffer RMS only.
+        if frame.len() == GATE_FRAME {
+            active = ((active << 1) | u8::from(reaches_rms_threshold(energy, GATE_FRAME))) & window;
+            if active.count_ones() >= GATE_ACTIVE_FRAMES {
+                return false;
+            }
+        }
+    }
+    !reaches_rms_threshold(total, audio.len())
+}
+
+/// Whether `energy`, a sum of squares over `samples`, has an RMS of at least
+/// [`RMS_SILENCE_THRESHOLD`].
+fn reaches_rms_threshold(energy: f64, samples: usize) -> bool {
+    energy >= RMS_SILENCE_THRESHOLD * RMS_SILENCE_THRESHOLD * samples as f64
 }
 
 /// Whether `text` is the custom words read back instead of a transcript. A
@@ -2181,6 +2216,12 @@ mod tests {
             .unwrap(),
             None
         );
+        // A soft phrase in a quiet recording is decoded whole.
+        let soft = quiet_room(10, 5 * 16_000..6 * 16_000, 0.006);
+        assert_eq!(
+            decode_recording_audio(soft.clone(), None, |audio| Ok(audio.len())).unwrap(),
+            Some(soft.len())
+        );
     }
 
     #[test]
@@ -2241,6 +2282,124 @@ mod tests {
         assert!(is_near_silent(&[0.0; 64]));
         assert!(is_near_silent(&[0.004; 64]));
         assert!(!is_near_silent(&[0.006; 64]));
+        // Steady noise under the threshold stays out however long it lasts:
+        // its frames are as quiet as the whole.
+        for level in [0.0, 0.003, 0.004] {
+            assert!(is_near_silent(&vec![level; 60 * 16_000]), "{level}");
+        }
+        assert!(!is_near_silent(&vec![0.006; 60 * 16_000]));
+    }
+
+    /// `secs` of a quiet room (RMS 0.001) with `level` written over `at`.
+    fn quiet_room(secs: usize, at: std::ops::Range<usize>, level: f32) -> Vec<f32> {
+        let mut audio = vec![0.001; secs * 16_000];
+        audio[at].fill(level);
+        audio
+    }
+
+    const F: usize = GATE_FRAME;
+
+    #[test]
+    fn silence_gate_lets_a_soft_voice_between_long_pauses_through() {
+        // Speech level inside the phrase, pauses all around: the whole-buffer
+        // RMS (0.0017 here) is under the threshold, the phrase is not.
+        let phrase = quiet_room(10, 5 * 16_000..5 * 16_000 + 16_000 / 2, 0.006);
+        assert!(!is_near_silent(&phrase));
+        // More silence around the same phrase doesn't hide it.
+        let mut padded = vec![0.0; 60 * 16_000];
+        padded.extend_from_slice(&phrase);
+        padded.extend(std::iter::repeat_n(0.0, 60 * 16_000));
+        assert!(!is_near_silent(&padded));
+    }
+
+    #[test]
+    fn silence_gate_needs_four_active_frames_within_six() {
+        let start = 16_000 * 5 / F * F; // a frame boundary in the middle
+        let with = |pattern: &str| {
+            let mut audio = quiet_room(10, 0..0, 0.0);
+            for (i, c) in pattern.chars().enumerate() {
+                if c == 'A' {
+                    audio[start + i * F..start + (i + 1) * F].fill(0.02);
+                }
+            }
+            is_near_silent(&audio)
+        };
+        assert!(with("AAA"));
+        assert!(with("AqAqAq"));
+        assert!(!with("AAAA"));
+        assert!(!with("AqAqAA"));
+        assert!(!with("AAqqAA"));
+        // Four active frames, but never four within six.
+        assert!(with("AAqqqqAA"));
+        assert!(with("AqqqqqAqqqqqAqqqqqA"));
+        // The first frames of a recording form a window of their own.
+        let mut audio = quiet_room(10, 0..4 * F, 0.02);
+        assert!(!is_near_silent(&audio));
+        audio[3 * F..4 * F].fill(0.001);
+        assert!(is_near_silent(&audio));
+    }
+
+    #[test]
+    fn silence_gate_frames_do_not_depend_on_where_a_sound_starts() {
+        let at = 16_000 * 5;
+        for offset in (0..F).step_by(40) {
+            // A 10 ms click touches two frames at most.
+            assert!(is_near_silent(&quiet_room(
+                10,
+                at + offset..at + offset + 160,
+                0.1
+            )));
+            // 150 ms of sound covers four full frames at any phase.
+            assert!(!is_near_silent(&quiet_room(
+                10,
+                at + offset..at + offset + 2400,
+                0.02
+            )));
+        }
+        // Exactly four frames just over the threshold pass only when aligned:
+        // shifted by half a frame they fill three, and two halves too quiet.
+        let at = at / F * F;
+        assert!(!is_near_silent(&quiet_room(10, at..at + 4 * F, 0.006)));
+        assert!(is_near_silent(&quiet_room(
+            10,
+            at + F / 2..at + F / 2 + 4 * F,
+            0.006
+        )));
+    }
+
+    #[test]
+    fn silence_gate_counts_only_full_frames_and_keeps_short_clips_on_the_rms_rule() {
+        // Three active frames and an incomplete fourth at the end.
+        let mut audio = vec![0.001; 333 * F];
+        audio.extend(std::iter::repeat_n(0.02, 4 * F - 1));
+        assert!(is_near_silent(&audio));
+        audio.push(0.02);
+        assert!(!is_near_silent(&audio));
+        // Under 120 ms there are no four full frames: only the whole-buffer
+        // RMS decides, as before. 90 ms at 0.0055 then 30 ms of silence less
+        // a sample: RMS 0.00476.
+        let mut clip = vec![0.0055; 3 * F];
+        clip.extend(std::iter::repeat_n(0.0, F - 1));
+        assert!(is_near_silent(&clip));
+        assert!(!is_near_silent(&clip[..3 * F]));
+    }
+
+    #[test]
+    fn silence_gate_threshold_is_inclusive() {
+        let at = RMS_SILENCE_THRESHOLD * RMS_SILENCE_THRESHOLD * F as f64;
+        assert!(reaches_rms_threshold(at, F));
+        assert!(!reaches_rms_threshold(at * (1.0 - f64::EPSILON), F));
+        let level = RMS_SILENCE_THRESHOLD as f32;
+        for (scale, silent) in [(1.0001, false), (0.9999, true)] {
+            // The whole buffer ...
+            assert_eq!(is_near_silent(&[level * scale; 64]), silent);
+            // ... and four frames in a quiet room.
+            assert_eq!(
+                is_near_silent(&quiet_room(10, 34 * F..38 * F, level * scale)),
+                silent,
+                "{scale}"
+            );
+        }
     }
 
     fn languages(codes: &[&str]) -> Vec<String> {
