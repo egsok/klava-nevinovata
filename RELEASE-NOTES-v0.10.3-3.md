@@ -10,7 +10,7 @@
 
 ### Тихая речь
 
-Приложение не отдаёт модели почти беззвучные записи: на тишине Whisper выдумывает фразы. Раньше запись отсекалась по средней громкости целиком, поэтому тихая диктовка с длинными паузами могла вернуться пустой. Теперь запись проходит и тогда, когда внутри есть хотя бы примерно 300 мс звука на уровне речи. На наших записях шума без голоса — фон комнаты, клавиатура, стук, дыхание — модель по-прежнему не вызывается.
+Приложение не отдаёт модели почти беззвучные записи: на тишине Whisper выдумывает фразы. Раньше запись отсекалась по средней громкости целиком, поэтому тихая диктовка с длинными паузами могла вернуться пустой. Теперь приложение смотрит и на короткие отрезки внутри записи: если в одном месте звук держится на уровне речи — обычно это от трети секунды подряд, — запись проходит, даже когда вокруг длинные паузы. Очень тихое или совсем короткое слово в тишине может по-прежнему не пройти. На наших записях шума без голоса — фон комнаты, клавиатура, стук, дыхание — модель по-прежнему не вызывается.
 
 ### Остальное
 
@@ -37,7 +37,7 @@ The original **GigaAM Multilingual v2** (Russian, English and 19 more languages)
 
 ### Quiet speech
 
-The app doesn't pass near-silent recordings to the model, because Whisper makes up phrases on silence. Previously a recording was judged by its overall loudness, so a quiet dictation with long pauses could come back empty. Now a recording also passes when it holds roughly 300 ms of sound at speech level. On our recordings of noise without a voice — room tone, typing, knocks, breathing — the model is still not called.
+The app doesn't pass near-silent recordings to the model, because Whisper makes up phrases on silence. Previously a recording was judged by its overall loudness, so a quiet dictation with long pauses could come back empty. Now the app also looks at short stretches inside a recording: if sound stays at speech level in one place — usually from about a third of a second in a row — the recording passes even with long pauses around it. A very quiet or very short word in silence may still not pass. On our recordings of noise without a voice — room tone, typing, knocks, breathing — the model is still not called.
 
 ### Also in this release
 
