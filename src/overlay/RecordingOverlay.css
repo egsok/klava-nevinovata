@@ -16,8 +16,6 @@
   --s-faint: #3a2a7a;
   --s-border: rgba(44, 26, 114, 0.28);
   --s-hair: rgba(44, 26, 114, 0.12);
-  /* Off-register ghost of the first ink (misregistration, ≤1.4px at rest). */
-  --s-mis: rgba(184, 18, 97, 0.55);
 
   /* Card geometry — single source of truth for the visible overlay sizes. The
      native overlay window (overlay.rs) is sized from these: it must be at least
@@ -68,11 +66,10 @@
 }
 
 /* Compact pill: fade the whole container in/out (the pill itself never pops or
-   morphs). Hiding waits 140ms so the registration snap (.swork-label converging
-   to true register) reads before the sheet fades; showing stays immediate. */
+   morphs). */
 .ov-fade {
   opacity: 0;
-  transition: opacity 220ms ease-out 140ms;
+  transition: opacity 220ms ease-out;
 }
 .ov-fade.show {
   opacity: 1;
@@ -511,18 +508,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* While the press runs, the label is printed a hair off register. */
-  text-shadow: 1.4px 1.4px 0 var(--s-mis);
-}
-/* Registration on completion: as the pill leaves the working state, the inks
-   converge in three ticks — краски свелись, оттиск готов. Covers both exits:
-   the Live card's .leaving and the compact pill's stage fade. */
-.scard.leaving .swork-label,
-.ov-fade:not(.show) .swork-label {
-  animation: sconv 220ms steps(3) forwards;
-}
-@keyframes sconv {
-  to {
-    text-shadow: 0 0 0 rgba(184, 18, 97, 0);
-  }
+  /* Printed sharp: the working label is the active element (brand app-ui
+     "актив = сведён"; no misregistration during a process). A 1.4px ghost on
+     10.5px mono capitals read as a blurred double, not as a second ink. */
 }
