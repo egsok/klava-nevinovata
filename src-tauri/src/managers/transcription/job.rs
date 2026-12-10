@@ -328,8 +328,9 @@ mod tests {
     }
 
     #[test]
-    fn short_word_at_a_cut_is_decoded_once() {
-        // A 350 ms word ending one chunk, or starting the next.
+    fn short_word_beside_a_cut_is_decoded_once() {
+        // A 350 ms word ending one chunk, or starting the next; the cut
+        // itself falls in the pause next to it.
         for word_first in [false, true] {
             let (first, second) = if word_first {
                 (room(5, 0..0), room(5, 0..5_600))
@@ -356,6 +357,37 @@ mod tests {
             assert_eq!(decoded, vec![5_600], "word first: {word_first}");
             assert_eq!(control.done.get(), audio.len());
         }
+    }
+
+    #[test]
+    fn soft_word_split_by_a_cut_is_judged_per_chunk() {
+        // The chunker cuts in VAD pauses; should a cut land inside a short
+        // soft word anyway, each half faces the gate alone. 175 ms on each
+        // side is under ten frames and too little for the chunk's RMS, so
+        // the word is lost though the whole file passes the gate.
+        let half = 2_800;
+        let first = room(5, 5 * 16_000 - half..5 * 16_000);
+        let second = room(5, 0..half);
+        let audio = [first.clone(), second.clone()].concat();
+        assert!(!is_near_silent(&audio));
+        assert!(is_near_silent(&first) && is_near_silent(&second));
+        let control = Control::default();
+        let decoded = decode_background_chunks(
+            &audio,
+            false,
+            Some("split.wav"),
+            &control,
+            |piece| {
+                piece
+                    .map(|_| vec![first.clone(), second.clone()])
+                    .unwrap_or_default()
+            },
+            |chunk| Ok(chunk.len()),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(decoded.is_empty());
+        assert_eq!(control.done.get(), audio.len());
     }
 
     #[test]

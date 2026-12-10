@@ -1678,8 +1678,10 @@ const GATE_FRAME: usize = 480;
 /// `GATE_WINDOW_FRAMES` consecutive full frames reach the RMS threshold: a
 /// soft voice between long pauses (or behind a hardware noise gate) has speech
 /// level inside its phrases, but the pauses pull the whole-buffer RMS down.
-/// 300 ms of sound within 420 ms; a breath, a knock or a run of keystrokes in
-/// a quiet room is shorter or sparser.
+/// Frames are judged by energy, not by how long a sound lasts: ten loud frames
+/// within 420 ms take roughly 300 ms of sound at speech level, give or take a
+/// frame of phase, while a breath, a knock or a run of keystrokes in a quiet
+/// room is usually shorter or sparser.
 const GATE_WINDOW_FRAMES: u32 = 14;
 const GATE_ACTIVE_FRAMES: u32 = 10;
 
