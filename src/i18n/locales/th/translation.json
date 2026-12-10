@@ -25,7 +25,8 @@
     "dictationModels": {
       "breeze": "เดิมปรับแต่งมาสำหรับภาษาจีนกลางแบบไต้หวัน รู้จำเสียงภาษารัสเซียที่มีคำและวลีภาษาอังกฤษปนอยู่ได้ดีมาก",
       "turbo": "สำหรับการพูดภาษารัสเซียปนอังกฤษ ให้เลือกภาษารัสเซียเป็นภาษาที่จะรู้จำและใช้พรอมต์ V3 — Ru-En ความแม่นยำจะใกล้เคียงกับ Breeze-ASR-25",
-      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it.",
+      "gigaamMultilingualRuEn": "Multilingual v2 tuned for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "ไม่รองรับอย่างเป็นทางการ",
     "migration": {

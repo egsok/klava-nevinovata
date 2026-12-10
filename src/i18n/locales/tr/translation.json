@@ -25,7 +25,8 @@
     "dictationModels": {
       "breeze": "Model başlangıçta Tayvan Mandarini için optimize edildi. İngilizce sözcük ve ifadeler içeren Rusça konuşmaları çok iyi tanır.",
       "turbo": "Rusça ve İngilizceyi bir arada kullanırken tanıma dili olarak Rusçayı seçin ve V3 — Ru-En transkripsiyon istemini kullanın. Böylece Breeze-ASR-25 ile karşılaştırılabilir bir doğruluk elde edersiniz.",
-      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it.",
+      "gigaamMultilingualRuEn": "Multilingual v2 tuned for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Resmi olarak desteklenmiyor",
     "migration": {

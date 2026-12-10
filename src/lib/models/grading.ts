@@ -1,5 +1,4 @@
 import {
-  catalog,
   modelMatchesLanguage,
   type CatalogModel,
   type MachineTier,
@@ -9,6 +8,7 @@ import {
   geoMean,
   gradeFor,
   gradeForError,
+  waitFor,
   type Grade,
   type GradedModel,
   type PickRole,
@@ -54,10 +54,7 @@ export const makeGrading = (
       const error = averageError(m, langs);
       return error == null ? UNGRADED : gradeForError(error);
     },
-    wait: (m) => {
-      const entry = m && catalog.getModel(m.id);
-      return entry && catalog.modelWaitSeconds(entry, tier);
-    },
+    wait: (m) => m && waitFor(m, tier),
     missing,
   };
 };

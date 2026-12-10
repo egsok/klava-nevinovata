@@ -335,6 +335,90 @@ fn hf_cached_path(repo_id: &str, revision: &str, filename: &str) -> Option<PathB
     hf_cached_path_in(&hf_caches(), repo_id, revision, filename)
 }
 
+// ── fork models: accept a file only with the catalog's hash ──────────────
+// Upstream takes a catalog file from the HF cache or the models dir by name,
+// and the hub download without comparing it with the catalog sha256 (only the
+// mirror path checks). For the fork's own models (`fork-models.json`) a file
+// counts as present only when its size and sha256 match the catalog. Package
+// models keep upstream's behaviour unchanged.
+
+/// [`hf_cached_path`] for a model file: a fork model's copy must also match.
+fn hf_model_path(repo_id: &str, revision: &str, filename: &str) -> Option<PathBuf> {
+    let Some(expected) = crate::catalog::fork_file_expectation(repo_id, filename) else {
+        return hf_cached_path(repo_id, revision, filename);
+    };
+    hf_cached_paths_in(&hf_caches(), repo_id, revision, filename)
+        .into_iter()
+        .find(|path| file_matches(path, expected))
+}
+
+/// Whether a models-dir copy counts as the model file (upstream: it exists).
+fn local_model_present(repo_id: &str, filename: &str, path: &Path) -> bool {
+    match crate::catalog::fork_file_expectation(repo_id, filename) {
+        None => path.exists(),
+        Some(expected) => file_matches(path, expected),
+    }
+}
+
+/// Size, then sha256, against `(sha256, size)`; a match is remembered per
+/// (path, size, mtime) so a large file is hashed once per process.
+fn file_matches(path: &Path, (sha256, size): (&str, u64)) -> bool {
+    type Key = (PathBuf, u64, Option<std::time::SystemTime>);
+    static VERIFIED: once_cell::sync::Lazy<Mutex<HashSet<Key>>> =
+        once_cell::sync::Lazy::new(Default::default);
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    if meta.len() != size {
+        error!(
+            "Rejecting {:?}: {} bytes, the catalog expects {}",
+            path,
+            meta.len(),
+            size
+        );
+        return false;
+    }
+    let key = (path.to_path_buf(), meta.len(), meta.modified().ok());
+    if VERIFIED.lock().unwrap().contains(&key) {
+        return true;
+    }
+    let digest = (|| -> std::io::Result<String> {
+        use sha2::{Digest, Sha256};
+        use std::io::Read;
+        let mut file = fs::File::open(path)?;
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0u8; 1 << 20];
+        loop {
+            let n = file.read(&mut buffer)?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buffer[..n]);
+        }
+        Ok(format!("{:x}", hasher.finalize()))
+    })();
+    match digest {
+        Ok(got) if got == sha256 => {
+            VERIFIED.lock().unwrap().insert(key);
+            true
+        }
+        Ok(got) => {
+            error!(
+                "Rejecting {:?}: sha256 {} differs from the catalog's {}",
+                path, got, sha256
+            );
+            false
+        }
+        Err(e) => {
+            warn!("Couldn't hash {:?}: {}", path, e);
+            false
+        }
+    }
+}
+
 /// Reuse an existing file regardless of which revision originally downloaded it.
 /// Prefer the requested pin, then main, then other snapshots.
 fn hf_cached_path_in(
@@ -1325,8 +1409,8 @@ impl ModelManager {
                 // there, and it makes manual drop-ins of catalog files work.
                 let local_path = self.models_dir.join(&model.filename);
                 let partial_path = self.models_dir.join(format!("{}.partial", &model.filename));
-                model.is_downloaded = hf_cached_path(repo_id, revision, &model.filename).is_some()
-                    || local_path.exists();
+                model.is_downloaded = hf_model_path(repo_id, revision, &model.filename).is_some()
+                    || local_model_present(repo_id, &model.filename, &local_path);
                 model.is_downloading = false;
                 model.partial_size = partial_path.metadata().map(|m| m.len()).unwrap_or(0);
                 // Alternate-quant entries exist only because their file was
@@ -1825,8 +1909,8 @@ impl ModelManager {
 
         // Already in the shared cache (possibly from another tool), or dropped
         // into the models dir (mirror fallback / manual install)?
-        let model_present = hf_cached_path(&repo_id, &revision, &filename).is_some()
-            || self.models_dir.join(&filename).exists();
+        let model_present = hf_model_path(&repo_id, &revision, &filename).is_some()
+            || local_model_present(&repo_id, &filename, &self.models_dir.join(&filename));
         let detector = self.missing_detector_for(model_info);
         if model_present && detector.is_none() {
             self.update_download_status()?;
@@ -1904,6 +1988,17 @@ impl ModelManager {
             };
             if !self.fetch_hf_file(&transfer, &cancel_token).await? {
                 return Ok(());
+            }
+            // The hub path doesn't compare bytes with the catalog; a fork
+            // model must match before it counts as downloaded.
+            if crate::catalog::fork_file_expectation(&repo_id, &filename).is_some()
+                && hf_model_path(&repo_id, &revision, &filename).is_none()
+                && !local_model_present(&repo_id, &filename, &self.models_dir.join(&filename))
+            {
+                return Err(anyhow::anyhow!(
+                    "Downloaded {} doesn't match the catalog's sha256; not using it",
+                    filename
+                ));
             }
         }
 
@@ -2525,7 +2620,7 @@ impl ModelManager {
         }
 
         if let ModelSource::HuggingFace { repo_id, revision } = &model_info.source {
-            if let Some(path) = hf_cached_path(repo_id, revision, &model_info.filename) {
+            if let Some(path) = hf_model_path(repo_id, revision, &model_info.filename) {
                 return Ok(path);
             }
             // Mirror-fallback download or manual drop-in in the models dir.
@@ -2533,7 +2628,7 @@ impl ModelManager {
             // stale `.partial` alongside it is leftover noise, not a veto —
             // clear it rather than declaring the model missing.
             let local_path = self.models_dir.join(&model_info.filename);
-            if local_path.exists() {
+            if local_model_present(repo_id, &model_info.filename, &local_path) {
                 let partial_path = self
                     .models_dir
                     .join(format!("{}.partial", &model_info.filename));
@@ -2647,6 +2742,36 @@ mod tests {
         fs::write(repo_dir.join("refs").join(revision), revision).unwrap();
         fs::write(&snapshot, b"model").unwrap();
         snapshot
+    }
+
+    #[test]
+    fn fork_model_files_need_the_catalog_hash_package_files_do_not() {
+        use sha2::{Digest, Sha256};
+        let dir = TempDir::new().unwrap();
+        let good = dir.path().join("good.gguf");
+        fs::write(&good, b"model bytes").unwrap();
+        let sha = format!("{:x}", Sha256::digest(b"model bytes"));
+        assert!(file_matches(&good, (&sha, 11)));
+        assert!(file_matches(&good, (&sha, 11)), "remembered match");
+        // Same size, other bytes; or the wrong size: rejected.
+        let bad = dir.path().join("bad.gguf");
+        fs::write(&bad, b"MODEL BYTES").unwrap();
+        assert!(!file_matches(&bad, (&sha, 11)));
+        assert!(!file_matches(&good, (&sha, 12)));
+        assert!(!file_matches(&dir.path().join("missing.gguf"), (&sha, 11)));
+
+        // The fork's ru+en model: a models-dir copy with foreign bytes doesn't
+        // count. A package model's copy keeps upstream's "exists" rule.
+        let fork_repo = "egorsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf";
+        let fork_file = "gigaam-multilingual-v2-ruen-e2e-rnnt-Q8_0.gguf";
+        let local = dir.path().join(fork_file);
+        fs::write(&local, b"not the model").unwrap();
+        assert!(!local_model_present(fork_repo, fork_file, &local));
+        let package_repo = "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf";
+        let package_file = "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf";
+        let local = dir.path().join(package_file);
+        fs::write(&local, b"anything").unwrap();
+        assert!(local_model_present(package_repo, package_file, &local));
     }
 
     #[test]

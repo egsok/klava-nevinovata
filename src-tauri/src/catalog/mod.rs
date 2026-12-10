@@ -5,7 +5,8 @@
 //! keeps the two identical). It lists every model transcribe.cpp publishes,
 //! with pinned revisions, per-quant hashes and benchmark results, and marks
 //! the curated subset. It is compiled into the binary so Handy ships a
-//! complete model list with zero network access.
+//! complete model list with zero network access. The fork's own models
+//! (`fork-models.json`, see `ForkModel`) are appended to it at load.
 //!
 //! Every supported transcription model is offered for download and mirrored
 //! at the package's default quant, independently of recommendation ranking.
@@ -67,6 +68,9 @@ struct CatalogRoot {
     /// Benchmark results keyed by catalog id.
     #[serde(default)]
     results: HashMap<String, ModelResults>,
+    /// Ids of the models appended from `fork-models.json`.
+    #[serde(skip)]
+    fork_ids: HashSet<String>,
 }
 
 /// One model as written in `catalog.json`. Only the fields Handy needs are
@@ -116,7 +120,28 @@ struct CatalogFile {
     sha256: String,
 }
 
-#[derive(Deserialize, Default)]
+/// `fork-models.json`: models the fork publishes from its own HF repos. Each is
+/// a modified copy of a package model (`basedOn`), written in the package's
+/// model format. Kept out of `catalog.json` so that copy still matches the
+/// package byte for byte (`bun run check:catalog`).
+#[derive(Deserialize)]
+struct ForkCatalog {
+    models: Vec<ForkModel>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ForkModel {
+    #[serde(flatten)]
+    model: CatalogModel,
+    /// Catalog id of the package model this one is derived from.
+    based_on: String,
+    /// Languages the fork's change affects. Their benchmark results aren't
+    /// inherited from the base model; every other language behaves the same.
+    changed_languages: Vec<String>,
+}
+
+#[derive(Deserialize, Default, Clone)]
 struct ModelResults {
     /// Error percent per language identity, measured at the default quant.
     #[serde(default)]
@@ -125,12 +150,12 @@ struct ModelResults {
     performance: Performance,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct AccuracyCell {
     error: f64,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone)]
 struct Performance {
     /// Real-time factor on the benchmark GPU (Vulkan).
     accelerated: Option<f64>,
@@ -316,6 +341,38 @@ static ROOT: Lazy<CatalogRoot> = Lazy::new(|| {
             breeze.languages.push("ru".to_string());
         }
     }
+    let fork: ForkCatalog = serde_json::from_str(include_str!("fork-models.json"))
+        .expect("bundled fork-models.json is valid JSON matching the catalog schema");
+    for f in fork.models {
+        assert!(
+            root.models.iter().any(|m| m.id == f.based_on),
+            "fork model {} is based on {}, which the catalog lacks",
+            f.model.id,
+            f.based_on
+        );
+        // A shared id would overwrite the package model's results; a shared
+        // repo would let one model's files stand in for the other's.
+        assert!(
+            !root
+                .models
+                .iter()
+                .any(|m| m.id == f.model.id || m.repository == f.model.repository),
+            "fork model {} collides with a catalog model id or repository",
+            f.model.id
+        );
+        let base = root.results.get(&f.based_on).cloned().unwrap_or_default();
+        let results = ModelResults {
+            accuracy: base
+                .accuracy
+                .into_iter()
+                .filter(|(language, _)| !f.changed_languages.contains(language))
+                .collect(),
+            performance: base.performance,
+        };
+        root.results.insert(f.model.id.clone(), results);
+        root.fork_ids.insert(f.model.id.clone());
+        root.models.push(f.model);
+    }
     root
 });
 
@@ -470,6 +527,18 @@ pub fn file_in_catalog(
             .find(|f| f.filename == filename)
             .map(|f| (d, f))
     })
+}
+
+/// The catalog `(sha256, size)` a fork model's file must have, or `None` for
+/// package models. Handy's HF path and its cache / models-dir lookups accept a
+/// file by name; for the fork's own repos the bytes are checked against these
+/// (`managers::model`), package models keep upstream's behaviour.
+pub fn fork_file_expectation(repo_id: &str, filename: &str) -> Option<(&'static str, u64)> {
+    ROOT.models
+        .iter()
+        .filter(|m| ROOT.fork_ids.contains(&m.id) && m.repository == repo_id)
+        .find_map(|m| m.files.values().find(|f| f.filename == filename))
+        .map(|f| (f.sha256.as_str(), f.size))
 }
 
 /// Editorial recommended rank keyed by descriptor id (the same id the model
@@ -637,6 +706,76 @@ mod tests {
             "catalog architecture(s) missing from KNOWN_ARCHES: {:?}",
             missing
         );
+    }
+
+    #[test]
+    fn fork_ruen_model_is_offered_from_its_own_files() {
+        const BASE: &str = "gigaam-multilingual-v2-e2e-rnnt";
+        const FORK: &str = "gigaam-multilingual-v2-ruen-e2e-rnnt";
+        let base = transcription_models().find(|m| m.id == BASE).unwrap();
+        let fork = transcription_models().find(|m| m.id == FORK).unwrap();
+        let desc = CATALOG
+            .iter()
+            .find(|d| d.id == format!("{}/{FORK}-Q8_0.gguf", fork.repository))
+            .expect("the ru+en model is offered at Q8_0");
+        // A file of its own: a catalog filename or repo shared with the base
+        // would let the base model's download (or HF cache) stand in for it.
+        assert_ne!(fork.repository, base.repository);
+        for f in fork.files.values() {
+            assert!(base.files.values().all(|b| b.filename != f.filename));
+            assert!(base.files.values().all(|b| b.sha256 != f.sha256));
+            let (d, _) = file_in_catalog(&f.filename, Some(&fork.repository)).unwrap();
+            assert_eq!(d.id, desc.id);
+        }
+        // Same engine-facing model: only one language-embedding row differs.
+        assert_eq!(fork.family, base.family);
+        assert_eq!(fork.languages, base.languages);
+        assert_eq!(fork.min_engine, base.min_engine);
+        assert_eq!(desc.caps.supports_language_detect, Some(false));
+        // Results: the base model's, except Russian, which the change affects.
+        let (b, r) = (&ROOT.results[BASE], &ROOT.results[FORK]);
+        assert!(b.accuracy.contains_key("ru") && !r.accuracy.contains_key("ru"));
+        assert_eq!(r.accuracy.len(), b.accuracy.len() - 1);
+        assert_eq!(r.accuracy["en"].error, b.accuracy["en"].error);
+        assert_eq!(r.performance.accelerated, b.performance.accelerated);
+        // Hash checks apply to the fork's files only.
+        let q8 = &fork.files["Q8_0"];
+        assert_eq!(
+            fork_file_expectation(&fork.repository, &q8.filename),
+            Some((q8.sha256.as_str(), q8.size))
+        );
+        let base_q8 = &base.files["Q8_0"].filename;
+        assert_eq!(fork_file_expectation(&base.repository, base_q8), None);
+        assert_eq!(fork_file_expectation(&base.repository, &q8.filename), None);
+    }
+
+    #[test]
+    fn fork_models_do_not_collide_with_the_package() {
+        // Short ids key results and the frontend's maps; repos key HF lookups;
+        // a filename shared across models would make a local import ambiguous.
+        let mut ids = HashSet::new();
+        let mut repos = HashSet::new();
+        for m in &ROOT.models {
+            assert!(ids.insert(m.id.as_str()), "duplicate catalog id {}", m.id);
+            if m.role == "asr" {
+                assert!(
+                    repos.insert(m.repository.as_str()),
+                    "duplicate repo {}",
+                    m.repository
+                );
+            }
+        }
+        for fork in ROOT.models.iter().filter(|m| ROOT.fork_ids.contains(&m.id)) {
+            for f in fork.files.values() {
+                let owners = ROOT
+                    .models
+                    .iter()
+                    .filter(|m| m.files.values().any(|o| o.filename == f.filename))
+                    .count();
+                assert_eq!(owners, 1, "{} is listed by another model", f.filename);
+            }
+        }
+        assert!(!ROOT.fork_ids.is_empty());
     }
 
     #[test]

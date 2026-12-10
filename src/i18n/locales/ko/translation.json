@@ -25,7 +25,8 @@
     "dictationModels": {
       "breeze": "원래 대만 만다린 중국어에 맞춰 최적화한 모델입니다. 영어 단어나 구절이 섞인 러시아어 음성도 매우 잘 인식합니다.",
       "turbo": "러시아어와 영어를 섞어 말할 때는 인식 언어를 러시아어로 설정하고 V3 — Ru-En 전사 프롬프트를 선택하세요. 이렇게 하면 Breeze-ASR-25와 비슷한 정확도를 얻을 수 있습니다.",
-      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it.",
+      "gigaamMultilingualRuEn": "Multilingual v2 tuned for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "공식 지원되지 않음",
     "migration": {

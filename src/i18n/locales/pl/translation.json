@@ -25,7 +25,8 @@
     "dictationModels": {
       "breeze": "Model początkowo zoptymalizowano pod kątem tajwańskiej odmiany mandaryńskiego. Bardzo dobrze rozpoznaje rosyjską mowę z angielskimi słowami i zwrotami.",
       "turbo": "Przy dyktowaniu na przemian po rosyjsku i angielsku wybierz rosyjski jako język rozpoznawania i użyj promptu transkrypcji V3 — Ru-En. Dokładność jest wtedy porównywalna z Breeze-ASR-25.",
-      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
+      "gigaamV4": "Built for Russian and English. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it.",
+      "gigaamMultilingualRuEn": "Multilingual v2 tuned for Russian with English terms: Russian here means Russian plus English. Other languages work as in the original. Adds punctuation and capitals itself; the Transcription Prompt has no effect on it."
     },
     "customModelDescription": "Nieoficjalnie wspierane",
     "migration": {
