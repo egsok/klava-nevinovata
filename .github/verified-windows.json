@@ -1,32 +1,32 @@
 {
-  "version": "0.10.3-2",
-  "commit": "42061ef37238d2eb03eac281806417f2bf50e445",
-  "run_id": "48311009522",
+  "version": "0.10.3-3",
+  "commit": "a4f0fe0b8c1e4bdd2e297bb2a329d9d57a85b5ba",
+  "run_id": "48514311456",
   "attempt": "1",
-  "sha256": "dce23b640622d3b4870e50c24ebe481ab7b38c125771e6e649d643c090c293ba",
-  "msi_sha256": "19d8716badcf300b1b84723fc420f9641e6fd53b243a3e6b81d637f5d3212600",
-  "desktop_run": 48311009394,
-  "desktop_attempt": 12,
+  "sha256": "632ee0312cc9d60009d640314ea9f7f3c73f8734409bb6e006c81801e13736b4",
+  "msi_sha256": "0af2669e1487b937b233fc990fa23b0f63cf7d77799a764a0793634448103c09",
+  "desktop_run": 48514311142,
+  "desktop_attempt": 4,
   "artifacts": {
     "windows": {
-      "id": 16292071539,
-      "digest": "sha256:2b6ba079e6fd1ad2d32ba7b59f17f4cb943135d69bf4d15ea5649990c4705826"
+      "id": 16388733388,
+      "digest": "sha256:6ef526daefa14a3267a15fd654d9149511d6d4e056ce2021dcb38413e415922b"
     },
     "mac-arm": {
-      "id": 16309501618,
-      "digest": "sha256:aad79a92c508ed9c2b9800383b705626381f0c2a94d514114ff7640a6f626c60"
+      "id": 16395977554,
+      "digest": "sha256:bab838566bf272e71124975b7a0b2916ee87a44fbd247d419b474ccd6c29fab4"
     },
     "mac-intel": {
-      "id": 16292421599,
-      "digest": "sha256:1fc762e8f829b37c54fa0b90ad06692de3ebaddb847ab759e674d1e6a2896a37"
+      "id": 16391488541,
+      "digest": "sha256:2d57be74dde8aee97b68aaff50b24a906d4139b713ce5b1888e9482ef686c30e"
     },
     "deb": {
-      "id": 16289323089,
-      "digest": "sha256:e738e6b4fb008b8364dee41a8d87e33bde9ef7d0cb35afd8d8052c2e4e7b6aa7"
+      "id": 16390632455,
+      "digest": "sha256:1d7888a4d05dcb9783e54b2ec5d0e18aaa2ba59c8590def5f2d0e35537357ca3"
     },
     "appimage-rpm": {
-      "id": 16288704602,
-      "digest": "sha256:ac1a45ee85ab009727ba7024e7742ac3559465b30f28efacbda3d1aec3fcf417"
+      "id": 16390988256,
+      "digest": "sha256:1884f006b54336dd2914f1ecb459c22eeb22186cfb9e5be4e65dafee600d7dd5"
     }
   }
 }
