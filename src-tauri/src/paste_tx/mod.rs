@@ -110,7 +110,7 @@ impl TxState {
                 if at >= injected {
                     self.logged_receipt = true;
                     log::info!(
-                        "[reliable-paste] clipboard read {}ms after chord",
+                        "[reliable-paste] clipboard requested {}ms after chord",
                         at.duration_since(injected).as_millis()
                     );
                 }

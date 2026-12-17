@@ -18,7 +18,7 @@ use std::sync::{mpsc::Sender, Arc, Mutex, Once};
 use std::thread;
 use std::time::Instant;
 
-use log::{error, info, warn};
+use log::{debug, error, info, warn};
 use tauri::Manager;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{
@@ -32,7 +32,8 @@ use crate::settings::{AutoSubmitKey, ClipboardHandling, PasteMethod};
 use windows::Win32::Foundation::GlobalFree;
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
-    GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+    GetClipboardSequenceNumber, GetOpenClipboardWindow, OpenClipboard, RegisterClipboardFormatW,
+    SetClipboardData,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
@@ -43,10 +44,11 @@ use windows::Win32::System::Ole::{
     CF_OWNERDISPLAY, CF_PALETTE, CF_UNICODETEXT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CopyImage, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetWindowLongPtrW, KillTimer, PostQuitMessage, RegisterClassW, SetTimer, SetWindowLongPtrW,
-    GDI_IMAGE_TYPE, GWLP_USERDATA, HWND_MESSAGE, IMAGE_FLAGS, MSG, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_DESTROYCLIPBOARD, WM_RENDERALLFORMATS, WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
+    CopyImage, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId, KillTimer,
+    PostQuitMessage, RegisterClassW, SetTimer, SetWindowLongPtrW, GDI_IMAGE_TYPE, GWLP_USERDATA,
+    HWND_MESSAGE, IMAGE_FLAGS, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD,
+    WM_RENDERALLFORMATS, WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
 };
 
 const CLASS_NAME: PCWSTR = w!("HandyPasteTxWindow");
@@ -116,28 +118,60 @@ fn send_auto_submit(shared: &WinTxShared) {
     }
 }
 
+// Zero means no associated window or PID. The opener may be a clipboard
+// manager. Windows can synthesize other formats after we supply Unicode.
+unsafe fn window_pid(hwnd: HWND) -> u32 {
+    let mut pid = 0;
+    if !hwnd.0.is_null() {
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    }
+    pid
+}
+
+fn render_summary(text: &[u16]) -> String {
+    let replacements = text.iter().filter(|&&c| c == 0xfffd).count();
+    format!("utf16_units={} replacements={replacements}", text.len())
+}
+
 /// Renders the promised transcript into the clipboard, which must already be
 /// open: the system opens it on our behalf for WM_RENDERFORMAT; every other
 /// caller has to wrap this in OpenClipboard/CloseClipboard itself.
-unsafe fn render_text(shared: &WinTxShared) {
-    let wide_text: Vec<u16> = shared
-        .text
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
-    let Ok(hg) = GlobalAlloc(GMEM_MOVEABLE, wide_text.len() * 2) else {
-        return;
-    };
+unsafe fn render_text(shared: &WinTxShared, source: &str) {
+    let wide_text = wide(&shared.text);
+    let result = write_unicode(&wide_text);
+    if result.is_err() || log::log_enabled!(log::Level::Debug) {
+        let opener = GetOpenClipboardWindow()
+            .map(|hwnd| window_pid(hwnd))
+            .unwrap_or(0);
+        let foreground = window_pid(GetForegroundWindow());
+        let summary = render_summary(&wide_text[..wide_text.len() - 1]);
+        let details = format!("paste_render source={source} format=CF_UNICODETEXT opener_pid={opener} foreground_pid={foreground} {summary}");
+        match result {
+            Ok(()) => debug!("{details} result=published"),
+            Err((stage, err)) => warn!(
+                "{details} result=failed stage={stage} hresult={:#010x}",
+                err.code().0
+            ),
+        }
+    }
+}
+
+unsafe fn write_unicode(wide_text: &[u16]) -> Result<(), (&'static str, windows::core::Error)> {
+    let hg = GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of_val(wide_text))
+        .map_err(|e| ("GlobalAlloc", e))?;
     let ptr = GlobalLock(hg) as *mut u16;
     if ptr.is_null() {
+        let err = windows::core::Error::from_win32();
         let _ = GlobalFree(Some(hg));
-        return;
+        return Err(("GlobalLock", err));
     }
     std::ptr::copy_nonoverlapping(wide_text.as_ptr(), ptr, wide_text.len());
     let _ = GlobalUnlock(hg);
-    if SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(hg.0))).is_err() {
+    if let Err(err) = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(hg.0))) {
         let _ = GlobalFree(Some(hg));
+        return Err(("SetClipboardData", err));
     }
+    Ok(())
 }
 
 unsafe extern "system" fn paste_wnd_proc(
@@ -155,7 +189,12 @@ unsafe extern "system" fn paste_wnd_proc(
                     st.record_receipt(Instant::now());
                 }
                 if wparam.0 as u32 == CF_UNICODETEXT.0 as u32 {
-                    render_text(shared);
+                    render_text(shared, "request");
+                } else {
+                    warn!(
+                        "paste_render source=request format={} result=unsupported",
+                        wparam.0
+                    );
                 }
             }
             LRESULT(0)
@@ -172,7 +211,7 @@ unsafe extern "system" fn paste_wnd_proc(
                         .map(|owner| owner == hwnd)
                         .unwrap_or(false)
                     {
-                        render_text(shared);
+                        render_text(shared, "shutdown");
                     }
                     let _ = CloseClipboard();
                 }
@@ -257,9 +296,8 @@ unsafe fn settle_clipboard(shared: &WinTxShared) {
         return;
     }
     let _ = EmptyClipboard();
-    render_text(shared);
+    render_text(shared, "preserve");
     let _ = CloseClipboard();
-    info!("[reliable-paste] left transcript on clipboard as plain text");
 }
 
 /// Restores the snapshotted clipboard contents. Safe to call from any thread.
@@ -635,6 +673,15 @@ pub(super) fn run(
 #[cfg(test)]
 mod lease_tests {
     use super::*;
+
+    #[test]
+    fn render_summary_counts_replacements_without_logging_content() {
+        let text = wide("Я 🔒\u{fffd}\u{fffd}");
+        assert_eq!(
+            render_summary(&text[..text.len() - 1]),
+            "utf16_units=6 replacements=2"
+        );
+    }
 
     #[test]
     fn windows_pending_state_keeps_lease_until_last_owner_drops() {

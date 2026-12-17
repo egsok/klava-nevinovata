@@ -935,7 +935,7 @@ impl ShortcutAction for TranscribeAction {
                                             match utils::paste(final_text, ah_clone.clone()) {
                                                 Ok(utils::PasteOutcome::Pasted) => {
                                                     debug!(
-                                                        "Text pasted successfully in {:?}",
+                                                        "Paste call returned successfully in {:?}",
                                                         paste_time.elapsed()
                                                     );
                                                     // Leave a newer session's notice alone.
