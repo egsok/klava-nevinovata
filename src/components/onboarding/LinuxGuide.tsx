@@ -5,7 +5,7 @@ import { ExternalLink } from "lucide-react";
 import { TextLink } from "../ui/TextLink";
 
 const LINUX_SETUP_URL =
-  "https://github.com/egsok/klava-nevinovata/blob/main/docs/troubleshooting/ubuntu-26-04-gnome-wayland/README.md";
+  "https://github.com/egsok/klava-nevinovata/blob/stable/docs/troubleshooting/ubuntu-26-04-gnome-wayland/README.md";
 
 /** Linux footer hint linking the setup guide; shortcuts and pasting vary by desktop. */
 export const LinuxGuide: React.FC<{

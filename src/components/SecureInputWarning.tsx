@@ -7,7 +7,7 @@ import { commands, type SecureInputStatus } from "@/bindings";
 
 // Detailed remediation steps live in the docs rather than in the banner
 export const SECURE_INPUT_HELP_URL =
-  "https://github.com/egsok/klava-nevinovata/blob/main/docs/troubleshooting/macos-secure-input.md";
+  "https://github.com/egsok/klava-nevinovata/blob/stable/docs/troubleshooting/macos-secure-input.md";
 
 /**
  * Compact warning banner shown while macOS Secure Input is stuck on.
