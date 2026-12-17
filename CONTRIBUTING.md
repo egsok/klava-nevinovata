@@ -9,6 +9,7 @@ klava-nevinovata is a fork of [Handy](https://github.com/cjpais/Handy) maintaine
 - **Bug reports and ideas are welcome** in [Issues](https://github.com/egsok/klava-nevinovata/issues/new/choose).
 - **Code contributions are not accepted.** Pull requests are limited to the maintainer. This is not about the quality of anyone's code: reviewing and maintaining outside code costs more than a solo maintainer can spend. If you have a fix, describe the problem and the cause in an issue. That is the most useful contribution, and I may implement it myself and credit you.
 - **No promises.** I read every issue, but I can't promise a fix, a feature or a timeline.
+- **About AI.** I draft code and replies with AI agents and review everything before it's published. Reports written with AI help are welcome too, as long as you have checked the facts in them yourself.
 - **Check whether it belongs to Handy first.** Most of the app is Handy's code, and Handy's maintainers can fix it for everyone.
 
 ## Is it klava-nevinovata or Handy?

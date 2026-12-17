@@ -26,6 +26,8 @@ Every change in this section directly improves the transcription itself by fixin
 - **Transcription Prompt for mixed Russian and English speech.** New installations start with **V3 — Ru-En**, which asks the model to keep English terms such as GitHub and CI/CD in Latin script. For this kind of dictation with **Whisper Large v3 Turbo**, use the prompt and set the transcription language to Russian. With these settings, quality is comparable to Breeze-ASR-25. Customize the prompt in Settings → Advanced. Updates preserve your existing choice.
 - **Punctuation that survives long dictations.** `condition_on_prev_tokens=true` keeps decoder context between whisper.cpp's 30-second windows, so punctuation and sentence continuity do not fall apart after the first window.
 - **Readable Cyrillic output from Breeze ASR.** Deterministic post-processing restores spaces between Cyrillic/Cyrillic and Cyrillic/Latin words that Breeze can glue together, while preserving common abbreviations such as `.NET` and `PDF`.
+- **GigaAM Multilingual v2 RU+EN.** The fork's own variant of GigaAM Multilingual v2 for Russian speech with English terms, listed next to GigaAM v4. Select **Russian** as the transcription language to use the mixed RU+EN mode. It is the original model with one change and no retraining: the Russian language embedding is averaged with the English one. The app downloads it from [Hugging Face](https://huggingface.co/egorsok/gigaam-multilingual-v2-ruen-e2e-rnnt-gguf) at a pinned revision and verifies its checksum.
+- **Silence is not sent to the model.** A near-silent recording is skipped before transcription, so models don't invent text from silence or background noise. A recording passes if its overall level reaches the threshold, or if 10 of 14 consecutive 30 ms frames do. Known issue: a very short, quiet word can be skipped too ([#8](https://github.com/egsok/klava-nevinovata/issues/8)).
 
 #### Measured impact
 
@@ -82,36 +84,7 @@ If the app still won't open, use `sudo xattr -cr /Applications/klava-nevinovata.
 
 **macOS: permissions are asked again after an update.** Expected for now: the builds are not signed with an Apple Developer certificate, so macOS treats every updated binary as a new applicant. Re-grant and continue.
 
-## Build
-
-For platform prerequisites and packaging details, see [BUILD.md](BUILD.md). The short version is:
-
-```bash
-bun install
-bun run tauri build
-```
-
-On Windows, if MSVC runs out of heap while compiling generated shader sources, retry with `CARGO_BUILD_JOBS=8`. A custom short `CARGO_TARGET_DIR` is no longer required by default.
-
-## Upstream
-
-This fork tracks [cjpais/Handy](https://github.com/cjpais/Handy). For general usage, model management, troubleshooting, platform notes, and CLI flags, see the [upstream README](https://github.com/cjpais/Handy/blob/main/README.md).
-
-For the official supported app, use [handy.computer](https://handy.computer) or [upstream releases](https://github.com/cjpais/Handy/releases).
-
-## Author
-
-Built by [Egor Sokolov](https://egorsokolov.ru/). I write about practical AI tooling in the Telegram channel [«Нейросеть не виновата»](https://t.me/neiroset_ne_vinovata).
-
-Other open experiments:
-
-- [plan-tango](https://github.com/egsok/plan-tango) — a Claude ↔ Codex review loop for plans.
-- [press-1](https://github.com/egsok/press-1) — answer Claude Code permission prompts with one keypress from any window.
-- [napotom](https://github.com/egsok/napotom) — a desktop video downloader and friendly GUI for yt-dlp.
-
-## Linux: empty recording overlay on Hyprland / Omarchy
-
-If the recording overlay is empty or bordered, fully quit the app and launch a native installation with Wayland enabled:
+**Linux: empty recording overlay on Hyprland / Omarchy.** If the recording overlay is empty or bordered, fully quit the app and launch a native installation with Wayland enabled:
 
 ```bash
 env -u HANDY_NO_GTK_LAYER_SHELL GDK_BACKEND=wayland handy
@@ -135,6 +108,37 @@ to the tray and relaunching ([#1729](https://github.com/cjpais/Handy/issues/1729
 `Failed to initialize gtk backend` on a Wayland-only compositor such as Niri without XWayland
 ([#2034](https://github.com/cjpais/Handy/issues/2034)). The AppImage defaults to X11 because of
 [tauri#8541](https://github.com/tauri-apps/tauri/issues/8541), so this stays opt-in.
+
+## Build
+
+For platform prerequisites and packaging details, see [BUILD.md](BUILD.md). The short version is:
+
+```bash
+bun install
+bun run tauri build
+```
+
+On Windows, if MSVC runs out of heap while compiling generated shader sources, retry with `CARGO_BUILD_JOBS=8`. A custom short `CARGO_TARGET_DIR` is no longer required by default.
+
+## Upstream
+
+This fork tracks [cjpais/Handy](https://github.com/cjpais/Handy). For general usage, model management, troubleshooting, platform notes, and CLI flags, see the [upstream README](https://github.com/cjpais/Handy/blob/main/README.md).
+
+For the official supported app, use [handy.computer](https://handy.computer) or [upstream releases](https://github.com/cjpais/Handy/releases).
+
+## Feedback
+
+Bug reports and ideas are welcome in [Issues](https://github.com/egsok/klava-nevinovata/issues/new/choose). If the same problem happens in the original Handy, please report it [to Handy](https://github.com/cjpais/Handy/issues/new/choose) — that fixes it for everyone. I don't accept code contributions and can't promise fixes or timelines. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Author
+
+Built by [Egor Sokolov](https://egorsokolov.ru/). I write about practical AI tooling in the Telegram channel [«Нейросеть не виновата»](https://t.me/neiroset_ne_vinovata).
+
+Other open experiments:
+
+- [plan-tango](https://github.com/egsok/plan-tango) — a Claude ↔ Codex review loop for plans.
+- [press-1](https://github.com/egsok/press-1) — answer Claude Code permission prompts with one keypress from any window.
+- [napotom](https://github.com/egsok/napotom) — a desktop video downloader and friendly GUI for yt-dlp.
 
 ## License
 
