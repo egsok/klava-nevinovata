@@ -1,0 +1,64 @@
+name: "Bug report / Сообщить о баге"
+description: "Something doesn't work in klava-nevinovata / Что-то не работает в klava-nevinovata"
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Most of klava-nevinovata is [Handy](https://github.com/cjpais/Handy)'s code. If the same thing happens in the original Handy, please report it [to Handy](https://github.com/cjpais/Handy/issues/new/choose) — it gets fixed for everyone. Not sure? Report it here. See [CONTRIBUTING.md](https://github.com/egsok/klava-nevinovata/blob/HEAD/CONTRIBUTING.md).
+
+        Большая часть klava-nevinovata — код [Handy](https://github.com/cjpais/Handy). Если то же самое есть в оригинальном Handy, напишите [в Handy](https://github.com/cjpais/Handy/issues/new/choose) — исправят сразу для всех. Не уверены — пишите сюда. Подробнее — [CONTRIBUTING.ru.md](https://github.com/egsok/klava-nevinovata/blob/HEAD/CONTRIBUTING.ru.md). Можно писать по-русски.
+  - type: dropdown
+    id: area
+    attributes:
+      label: "What is it about? / О чём это?"
+      options:
+        - "Recognition: words, punctuation, invented phrases, speech cut as silence / Распознавание: слова, пунктуация, выдуманные фразы, речь отрезана как тишина"
+        - "Models: GigaAM, RU+EN, Breeze, Whisper / Модели"
+        - "Paste, clipboard, hotkeys / Вставка, буфер обмена, хоткеи"
+        - "Install, updates, permissions / Установка, обновления, разрешения"
+        - "Interface and settings / Интерфейс и настройки"
+        - "Other / Другое"
+    validations:
+      required: true
+  - type: dropdown
+    id: upstream
+    attributes:
+      label: "Does it happen in the original Handy? / Есть ли это в оригинальном Handy?"
+      description: "Optional. Don't install Handy just to check: on macOS it can break this app's Accessibility permission. / Необязательно. Не ставьте Handy ради проверки: на macOS это может сбить разрешение Accessibility у этого приложения."
+      options:
+        - "I haven't checked / Не проверял"
+        - "Only in klava-nevinovata, Handy works / Только в klava-nevinovata, в Handy работает"
+        - "Also in Handy / Есть и в Handy"
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened / Что произошло"
+      description: "Steps, what you expected, what you got / Шаги, что ожидали, что получилось"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "App version / Версия приложения"
+      description: "Settings → About / Настройки → О программе"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: "OS / ОС"
+      placeholder: "Windows 11 24H2, macOS 15.2, Ubuntu 24.04…"
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: "Model and language / Модель и язык"
+      placeholder: "GigaAM Multilingual v2 RU+EN, Russian"
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Log lines / Строки лога"
+      description: "Optional. Remove personal text first: logs may contain what you dictated. / Необязательно. Уберите личный текст: в логе может быть то, что вы диктовали."
+      render: text

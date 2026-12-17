@@ -1,13 +1,11 @@
-# Contributing Translations to klava-nevinovata
+# Translations in klava-nevinovata
 
-Thank you for helping translate klava-nevinovata! This guide explains how to add or improve translations.
+This guide explains how translations are structured and how to add or improve them. Code contributions, including translation pull requests, are not accepted (see [CONTRIBUTING.md](CONTRIBUTING.md)). If you spot a wrong or missing translation, [open an issue](https://github.com/egsok/klava-nevinovata/issues/new/choose) with the language, the current text and your suggested text. Most strings come from Handy, so general translation fixes are best sent to [Handy](https://github.com/cjpais/Handy).
 
 ## Quick Start
 
-1. Fork the repository
-2. Check the [currently supported languages](#currently-supported-languages). For an existing language, edit its translation file; for a new language, copy the English translation file to a new language folder
-3. Translate the values (not the keys!)
-4. Submit a pull request
+1. Check the [currently supported languages](#currently-supported-languages). For an existing language, edit its translation file; for a new language, copy the English translation file to a new language folder
+2. Translate the values (not the keys!)
 
 ## File Structure
 
@@ -94,20 +92,11 @@ export const LANGUAGE_METADATA: Record<
 3. Select your language
 4. Verify all text displays correctly
 
-### Step 6: Submit a Pull Request
-
-1. Commit your changes
-2. Push to your fork
-3. Open a pull request with:
-   - Language name in the title (e.g., "Add German translation")
-   - Any notes about the translation
-
 ## Improving Existing Translations
 
 Found a typo or better translation?
 
-1. Edit the relevant `translation.json` file
-2. Submit a PR with a brief description of the change
+Open an issue with the language, the current text and your suggested text.
 
 ## Translation Guidelines
 
@@ -147,7 +136,6 @@ Some languages have complex plural rules. For now, use a general form that works
 ## Questions?
 
 - Open an issue on GitHub
-- Join the discussion in existing translation PRs
 
 ## Currently Supported Languages
 

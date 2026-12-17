@@ -1,321 +1,41 @@
 # Contributing to klava-nevinovata
 
-Thank you for your interest in contributing to klava-nevinovata! This guide will help you get started with contributing to this open source speech-to-text application.
+[Русская версия](CONTRIBUTING.ru.md)
 
-## ⚠️ Feature Freeze
+klava-nevinovata is a fork of [Handy](https://github.com/cjpais/Handy) maintained by one person. It adds Russian dictation with English terms on top of Handy: punctuation through a transcription prompt, Whisper hallucination cleanup, a silence gate, GigaAM models including the RU+EN variant, and more reliable paste and hotkeys. Everything else comes from Handy.
 
-**klava-nevinovata is currently undergoing a feature freeze.** If you are submitting a PR which is a new feature that the community has not asked for, it will be rejected. If the community has asked for it, or you have explicitly gathered support, it may still be considered.
+## The short version
 
-**Bug fixes are the top priority.** There are 60+ issues to fix. Please focus your contributions on fixing bugs and improving stability.
+- **Bug reports and ideas are welcome** in [Issues](https://github.com/egsok/klava-nevinovata/issues/new/choose).
+- **Code contributions are not accepted.** Pull requests are limited to the maintainer. This is not about the quality of anyone's code: reviewing and maintaining outside code costs more than a solo maintainer can spend. If you have a fix, describe the problem and the cause in an issue. That is the most useful contribution, and I may implement it myself and credit you.
+- **No promises.** I read every issue, but I can't promise a fix, a feature or a timeline.
+- **Check whether it belongs to Handy first.** Most of the app is Handy's code, and Handy's maintainers can fix it for everyone.
 
-## 📖 Philosophy
+## Is it klava-nevinovata or Handy?
 
-klava-nevinovata aims to be the most forkable speech-to-text app. The goal is to create both a useful tool and a foundation for others to build upon—a well-patterned, simple codebase that serves the community. We prioritize:
+Report it **here** if it is about:
 
-- **Simplicity**: Clear, maintainable code over clever solutions
-- **Extensibility**: Make it easy for others to fork and customize
-- **Privacy**: Keep everything local and offline
-- **Accessibility**: Free tooling that belongs in everyone's hands
+- Russian punctuation, the transcription prompt or Custom Words with Whisper/Breeze;
+- invented phrases on silence or noise, or speech being cut as silence;
+- the GigaAM Multilingual v2 RU+EN model or GigaAM quality on Russian;
+- paste reliability or hotkey problems that don't happen in Handy;
+- klava-nevinovata's installer, updates, name, icons or design.
 
-## 🚀 Getting Started
+Report it **to Handy** if it also happens in the original Handy: general UI and settings, other models, keyboard shortcut mechanics, platform support, LLM post-processing, new features. Use [Handy's issue form](https://github.com/cjpais/Handy/issues/new/choose) for bugs and [Handy Ideas](https://github.com/cjpais/Handy/discussions/categories/ideas) for feature ideas.
 
-### Prerequisites
+**Not sure?** Report it here and pick "I haven't checked" in the form. I'll point you to Handy if needed. You don't have to install Handy to file a bug. On macOS, installing it next to klava-nevinovata can break the Accessibility permission.
 
-Before you begin, ensure you have the following installed:
+## A good bug report
 
-- [Rust](https://rustup.rs/) (latest stable)
-- [Bun](https://bun.sh/) package manager
-- Platform-specific build tools (see [BUILD.md](BUILD.md))
+- app version (Settings → About) and OS;
+- model and language selected;
+- steps, what you expected, what happened;
+- relevant lines from the log (the folder is under Settings → About → Log Directory; for a detailed log press `Ctrl+Shift+D` → Debug). Remove personal text before posting: logs and history may contain what you dictated.
 
-### Setting Up Your Development Environment
+## Security
 
-1. **Fork the repository** on GitHub
+Don't report vulnerabilities in a public issue. See [SECURITY.md](SECURITY.md).
 
-2. **Clone your fork**:
+## Forking and building
 
-   ```bash
-   git clone git@github.com:YOUR_USERNAME/klava-nevinovata.git
-   cd klava-nevinovata
-   ```
-
-3. **Add upstream remote**:
-
-   ```bash
-   git remote add upstream git@github.com:cjpais/Handy.git
-   ```
-
-4. **Install dependencies**:
-
-   ```bash
-   bun install
-   ```
-
-5. **Download required models**:
-
-   ```bash
-   mkdir -p src-tauri/resources/models
-   curl -L -o src-tauri/resources/models/silero-vad-v6.2-F32.gguf https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf
-   ```
-
-6. **Run in development mode**:
-   ```bash
-   bun run tauri dev
-   # On macOS if you encounter cmake errors:
-   CMAKE_POLICY_VERSION_MINIMUM=3.5 bun run tauri dev
-   ```
-
-For detailed platform-specific setup instructions, see [BUILD.md](BUILD.md).
-
-### Understanding the Codebase
-
-klava-nevinovata follows a clean architecture pattern:
-
-**Backend (Rust - `src-tauri/src/`):**
-
-- `lib.rs` - Main application entry point with Tauri setup
-- `managers/` - Core business logic (audio, model, transcription)
-- `audio_toolkit/` - Low-level audio processing (recording, VAD)
-- `commands/` - Tauri command handlers for frontend communication
-- `shortcut.rs` - Global keyboard shortcut handling
-- `settings.rs` - Application settings management
-
-**Frontend (React/TypeScript - `src/`):**
-
-- `App.tsx` - Main application component
-- `components/` - React UI components
-- `hooks/` - Reusable React hooks
-- `lib/types.ts` - Shared TypeScript types
-
-For more details, see the Architecture section in [README.md](README.md) or [AGENTS.md](AGENTS.md).
-
-## 🐛 Reporting Bugs
-
-### Before Submitting a Bug Report
-
-1. **Search existing issues** at [github.com/egsok/klava-nevinovata/issues](https://github.com/egsok/klava-nevinovata/issues)
-2. **Check discussions** at [github.com/egsok/klava-nevinovata/discussions](https://github.com/egsok/klava-nevinovata/discussions)
-3. **Try the latest release** to see if the issue has been fixed
-4. **Enable debug mode** (`Cmd/Ctrl+Shift+D`) to gather diagnostic information
-
-### Submitting a Bug Report
-
-When creating a bug report, please include:
-
-**System Information:**
-
-- App version (found in settings or about section)
-- Operating System (e.g., macOS 14.1, Windows 11, Ubuntu 22.04)
-- CPU (e.g., Apple M2, Intel i7-12700K, AMD Ryzen 7 5800X)
-- GPU (e.g., Apple M2 GPU, NVIDIA RTX 4080, Intel UHD Graphics)
-
-**Bug Details:**
-
-- Clear description of the bug
-- Steps to reproduce
-- Expected behavior
-- Actual behavior
-- Screenshots or logs if applicable
-- Information from debug mode if relevant
-
-Use the [Bug Report template](.github/ISSUE_TEMPLATE/bug_report.md) when creating an issue.
-
-## 💡 Suggesting Features
-
-We use GitHub Discussions for feature requests rather than issues. This keeps issues focused on bugs and actionable tasks while allowing more open-ended conversations about features.
-
-### Before Suggesting a Feature
-
-1. **Search existing discussions** at [github.com/egsok/klava-nevinovata/discussions](https://github.com/egsok/klava-nevinovata/discussions)
-2. **Check common feature requests**:
-   - [Post-processing / Editing Transcripts](https://github.com/egsok/klava-nevinovata/discussions/168)
-   - [Keyboard Shortcuts / Hotkeys](https://github.com/egsok/klava-nevinovata/discussions/211)
-
-### Submitting a Feature Request
-
-1. Go to [Discussions](https://github.com/egsok/klava-nevinovata/discussions)
-2. Click "New discussion"
-3. Choose the appropriate category (Ideas, Feature Requests, etc.)
-4. Describe your feature idea including:
-   - The problem you're trying to solve
-   - Your proposed solution
-   - Any alternatives you've considered
-   - How it fits with klava-nevinovata's philosophy
-
-## 🔧 Making Code Contributions
-
-### Before You Start
-
-**This is critical:** Before writing any code, please do the following:
-
-1. **Search existing issues and PRs** - Check both open AND closed issues and pull requests. Someone may have already addressed this, or there may be a reason it was closed.
-   - [Open issues](https://github.com/egsok/klava-nevinovata/issues)
-   - [Closed issues](https://github.com/egsok/klava-nevinovata/issues?q=is%3Aissue+is%3Aclosed)
-   - [Open PRs](https://github.com/egsok/klava-nevinovata/pulls)
-   - [Closed PRs](https://github.com/egsok/klava-nevinovata/pulls?q=is%3Apr+is%3Aclosed)
-
-2. **If something was previously closed** - If you want to revisit a closed issue or PR, you need to:
-   - Provide a strong argument for why it should be reconsidered
-   - Gather community feedback first via [Discussions](https://github.com/egsok/klava-nevinovata/discussions)
-   - Link to that discussion in your PR
-
-3. **Get community feedback for features** - PRs with demonstrated community interest are **much more likely to be merged**. Start a discussion, get feedback, and link to it in your PR. This helps ensure klava-nevinovata stays focused and useful for the most people without becoming bloated.
-
-Community feedback is essential to keeping klava-nevinovata the best it can be for everyone. It helps prioritize what matters most and prevents feature creep.
-
-### Development Workflow
-
-1. **Create a feature branch**:
-
-   ```bash
-   git checkout -b feature/your-feature-name
-   # or
-   git checkout -b fix/your-bug-fix
-   ```
-
-2. **Make your changes**:
-   - Write clean, maintainable code
-   - Follow existing code style and patterns
-   - Add comments for complex logic
-   - Keep commits focused and atomic
-
-3. **Test thoroughly**:
-   - Test on your target platform(s)
-   - Verify existing functionality still works
-   - Test edge cases and error conditions
-   - Use debug mode to verify audio/transcription behavior
-
-4. **Commit your changes**:
-
-   ```bash
-   git add .
-   git commit -m "feat: add your feature description"
-   # or
-   git commit -m "fix: describe the bug fix"
-   ```
-
-   Use conventional commit messages:
-   - `feat:` for new features
-   - `fix:` for bug fixes
-   - `docs:` for documentation changes
-   - `refactor:` for code refactoring
-   - `test:` for test additions/changes
-   - `chore:` for maintenance tasks
-
-5. **Keep your fork updated**:
-
-   ```bash
-   git fetch upstream
-   git rebase upstream/main
-   ```
-
-6. **Push to your fork**:
-
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-
-7. **Create a Pull Request**:
-   - Go to the [klava-nevinovata repository](https://github.com/egsok/klava-nevinovata)
-   - Click "New Pull Request"
-   - Select your fork and branch
-   - Fill out the PR template completely, including:
-     - Clear description of changes
-     - Links to related issues or discussions
-     - **Community feedback** (especially important for features)
-     - How you tested the changes
-     - Screenshots/videos if applicable
-     - Breaking changes (if any)
-
-   **Remember:** PRs with community support are prioritized. If you haven't already, start a [discussion](https://github.com/egsok/klava-nevinovata/discussions) to gather feedback before or alongside your PR. It is not explicitly required to gather feedback, but it certainly helps your PR get merged faster.
-
-### AI Assistance Disclosure
-
-**AI-assisted PRs are welcome!** Use whatever tools help you contribute, just be upfront about it.
-
-In your PR description, please include:
-
-- Whether AI was used (yes/no)
-- Which tools were used (e.g., "Claude Code", "GitHub Copilot", "ChatGPT")
-- How extensively it was used (e.g., "generated boilerplate", "helped debug", "wrote most of the code")
-
-### Code Style Guidelines
-
-**Rust:**
-
-- Follow standard Rust formatting (`cargo fmt`)
-- Run `cargo clippy` and address warnings
-- Use descriptive variable and function names
-- Add doc comments for public APIs
-- Handle errors explicitly (avoid unwrap in production code)
-
-**TypeScript/React:**
-
-- Use TypeScript strictly, avoid `any` types
-- Follow React hooks best practices
-- Use functional components
-- Keep components small and focused
-- Use Tailwind CSS for styling
-
-**General:**
-
-- Write self-documenting code
-- Add comments for non-obvious logic
-- Keep functions small and single-purpose
-- Prioritize readability over cleverness
-
-### Testing Your Changes
-
-**Manual Testing:**
-
-- Run the app in development mode: `bun run tauri dev`
-- Test your changes with debug mode enabled
-- Verify on multiple platforms if possible
-- Test with different audio devices
-- Try various transcription scenarios
-
-**Building for Production:**
-
-```bash
-bun run tauri build
-```
-
-Test the production build to ensure it works as expected.
-
-## 📝 Documentation Contributions
-
-Documentation improvements are highly valued! You can contribute by:
-
-- Improving README.md, BUILD.md, or this CONTRIBUTING.md
-- Adding code comments and doc comments
-- Creating tutorials or guides
-- Improving error messages
-- Updating the project website content
-
-## 🤝 Community Guidelines
-
-- **Be respectful and inclusive** - We welcome contributors of all skill levels
-- **Be patient** - This is maintained by a small team, responses may take time
-- **Be constructive** - Focus on solutions and improvements
-- **Be collaborative** - Help others and share knowledge
-- **Search first** - Check existing issues/discussions before creating new ones
-
-## 🎯 Good First Issues
-
-Look for issues labeled `good first issue` or `help wanted` if you're new to the project. These are typically:
-
-- Well-defined and scoped
-- Good for learning the codebase
-- Mentor support available
-
-## 📞 Getting Help
-
-- **Discord**: Join our [Discord community](https://discord.com/invite/WVBeWsNXK4)
-- **Discussions**: Ask questions in [GitHub Discussions](https://github.com/egsok/klava-nevinovata/discussions)
-
-## 📜 License
-
-By contributing to klava-nevinovata, you agree that your contributions will be licensed under the MIT License. See [LICENSE](LICENSE) for details.
-
----
-
-**Thank you for contributing to klava-nevinovata!** Your efforts help make speech-to-text technology more accessible, private, and extensible for everyone.
+The code is MIT-licensed, you are free to fork it. Build instructions are in [BUILD.md](BUILD.md).

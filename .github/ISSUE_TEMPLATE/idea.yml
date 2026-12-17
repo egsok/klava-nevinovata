@@ -1,0 +1,23 @@
+name: "Idea / Идея"
+description: "Suggest an improvement specific to klava-nevinovata / Предложить улучшение именно для klava-nevinovata"
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome, but there are no promises: this is a one-person project. Ideas that are useful to all Handy users belong in [Handy Ideas](https://github.com/cjpais/Handy/discussions/categories/ideas). Code contributions are not accepted, see [CONTRIBUTING.md](https://github.com/egsok/klava-nevinovata/blob/HEAD/CONTRIBUTING.md).
+
+        Идеи приветствуются, но без обещаний: проект ведёт один человек. Идеи, полезные всем пользователям Handy, лучше предложить в [Handy Ideas](https://github.com/cjpais/Handy/discussions/categories/ideas). Код со стороны не принимается, см. [CONTRIBUTING.ru.md](https://github.com/egsok/klava-nevinovata/blob/HEAD/CONTRIBUTING.ru.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What problem does it solve / Какую проблему решает"
+      description: "Describe your situation, not only the solution / Опишите ситуацию, а не только решение"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "What you suggest / Что предлагаете"
+    validations:
+      required: true
