@@ -13,7 +13,7 @@ use crate::settings::{get_settings, try_update_settings_with, AppSettings, VadBa
 use crate::utils;
 use handy_recorder::{Channels, EndReason, ErrorKind, Recorder, RecorderConfig, StartError};
 use log::{debug, error, info, trace, warn};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -615,6 +615,9 @@ pub struct AudioRecordingManager {
     cached_device: Arc<Mutex<Option<(String, String)>>>,
     /// The last recording was all-zero samples, not just audio without speech.
     last_input_silent: Arc<AtomicBool>,
+    /// Zeros appended to the last stopped recording to lengthen a very short
+    /// one; reported in the silence gate's debug line.
+    last_pad_len: Arc<AtomicUsize>,
 }
 
 impl AudioRecordingManager {
@@ -657,6 +660,7 @@ impl AudioRecordingManager {
             capture_generation: Arc::new(AtomicU64::new(0)),
             cached_device: Arc::new(Mutex::new(None)),
             last_input_silent: Arc::new(AtomicBool::new(false)),
+            last_pad_len: Arc::new(AtomicUsize::new(0)),
         };
 
         // Always-on?  Open immediately.
@@ -1342,6 +1346,11 @@ impl AudioRecordingManager {
         self.last_input_silent.load(Ordering::Acquire)
     }
 
+    /// How many zeros the last stopped recording was padded with.
+    pub fn last_pad_len(&self) -> usize {
+        self.last_pad_len.load(Ordering::Acquire)
+    }
+
     pub fn was_cancelled_since(&self, generation: u64) -> bool {
         self.cancel_generation.load(Ordering::Acquire) != generation
     }
@@ -1411,8 +1420,11 @@ impl AudioRecordingManager {
                 if s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
                     let mut padded = samples;
                     padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
+                    self.last_pad_len
+                        .store(padded.len() - s_len, Ordering::Release);
                     Some(padded)
                 } else {
+                    self.last_pad_len.store(0, Ordering::Release);
                     Some(samples)
                 }
             }

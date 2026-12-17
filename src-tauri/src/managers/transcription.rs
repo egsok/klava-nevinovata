@@ -985,9 +985,18 @@ impl TranscriptionManager {
 
     /// Transcribe a finished recording: what its live decode produced, or a
     /// batch run of the whole recording when there is no live result.
-    pub fn transcribe_recording(&self, samples: Vec<f32>) -> Result<Transcription> {
+    /// `pad_len` is how many zeros the recorder appended to a very short
+    /// recording; it only goes into the silence gate's debug line.
+    pub fn transcribe_recording(&self, samples: Vec<f32>, pad_len: usize) -> Result<Transcription> {
         let started = Instant::now();
+        let live_open = self.router.is_open();
         let live = self.finalize_live(samples.len())?;
+        let live_status = match (live_open, live.is_some()) {
+            (_, true) => LiveStatus::Result,
+            (true, false) => LiveStatus::Empty,
+            (false, false) => LiveStatus::Off,
+        };
+        log_dictation_gate(&samples, pad_len, live_status);
         self.complete(started, samples, live)
     }
 
@@ -1710,6 +1719,150 @@ fn is_near_silent(audio: &[f32]) -> bool {
     !reaches_rms_threshold(total, audio.len())
 }
 
+/// What the live decode gave a finished dictation, for the gate's debug line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LiveStatus {
+    /// No live decode was open when the recording stopped: not in use, or
+    /// its worker had already ended.
+    Off,
+    /// A live decode ran but gave no result, so the recording goes to batch.
+    Empty,
+    /// The live result is used; the gate is not applied.
+    Result,
+}
+
+impl LiveStatus {
+    fn label(self) -> &'static str {
+        match self {
+            LiveStatus::Off => "off",
+            LiveStatus::Empty => "empty",
+            LiveStatus::Result => "result",
+        }
+    }
+}
+
+/// Log one Debug line on how the silence gate judged a finished dictation:
+/// the recording before and after the short-recording padding, the live
+/// route, and the decision. No text, path, device or audio goes into it, and
+/// nothing is measured unless Debug logging is on.
+pub fn log_dictation_gate(audio: &[f32], pad_len: usize, live: LiveStatus) {
+    if log::log_enabled!(log::Level::Debug) {
+        debug!("{}", dictation_gate_line(audio, pad_len, live));
+    }
+}
+
+/// Which rule of the silence gate a buffer meets, in the order the gate
+/// checks them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GateReason {
+    Empty,
+    Window,
+    Rms,
+    BelowBoth,
+}
+
+impl GateReason {
+    fn label(self) -> &'static str {
+        match self {
+            GateReason::Empty => "empty",
+            GateReason::Window => "window",
+            GateReason::Rms => "rms",
+            GateReason::BelowBoth => "below_both",
+        }
+    }
+}
+
+/// The silence gate's rule measured over a whole buffer, without the early
+/// exit of [`is_near_silent`]; for diagnostics only.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GateMetrics {
+    /// RMS of the whole buffer; `None` when it is empty.
+    rms: Option<f64>,
+    /// The most active frames in any `GATE_WINDOW_FRAMES` consecutive full
+    /// frames, counting the first windows that are not yet full.
+    max_window: u32,
+    reason: GateReason,
+}
+
+impl GateMetrics {
+    /// The same verdict as `!is_near_silent` on the same buffer.
+    fn passes(&self) -> bool {
+        matches!(self.reason, GateReason::Window | GateReason::Rms)
+    }
+}
+
+fn gate_metrics(audio: &[f32]) -> GateMetrics {
+    if audio.is_empty() {
+        return GateMetrics {
+            rms: None,
+            max_window: 0,
+            reason: GateReason::Empty,
+        };
+    }
+    let window = (1u16 << GATE_WINDOW_FRAMES) - 1;
+    let mut total = 0.0f64;
+    let mut active = 0u16;
+    let mut max_window = 0;
+    for frame in audio.chunks(GATE_FRAME) {
+        let energy: f64 = frame.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+        total += energy;
+        if frame.len() == GATE_FRAME {
+            active =
+                ((active << 1) | u16::from(reaches_rms_threshold(energy, GATE_FRAME))) & window;
+            max_window = max_window.max(active.count_ones());
+        }
+    }
+    let reason = if max_window >= GATE_ACTIVE_FRAMES {
+        GateReason::Window
+    } else if reaches_rms_threshold(total, audio.len()) {
+        GateReason::Rms
+    } else {
+        GateReason::BelowBoth
+    };
+    GateMetrics {
+        rms: Some((total / audio.len() as f64).sqrt()),
+        max_window,
+        reason,
+    }
+}
+
+/// The gate's debug line for a dictation whose last `pad_len` samples are
+/// padding zeros. `reason` is the gate's rule on the final buffer, also when
+/// a live result bypasses the gate.
+fn dictation_gate_line(audio: &[f32], pad_len: usize, live: LiveStatus) -> String {
+    let pad_len = pad_len.min(audio.len());
+    let kept_len = audio.len() - pad_len;
+    let kept = gate_metrics(&audio[..kept_len]);
+    let last = if pad_len == 0 {
+        kept
+    } else {
+        gate_metrics(audio)
+    };
+    let (decision, route) = if audio.is_empty() {
+        ("skip", "none")
+    } else if live == LiveStatus::Result {
+        ("bypass", "live")
+    } else if last.passes() {
+        ("pass", "batch")
+    } else {
+        ("reject", "none")
+    };
+    let rms = |m: &GateMetrics| m.rms.map_or("na".to_string(), |r| format!("{r:.6}"));
+    format!(
+        "dictation_gate kept_n={kept_len} pad_n={pad_len} final_n={} live={} route={route} \
+         threshold={RMS_SILENCE_THRESHOLD} rms_kept={} rms_final={} max14_kept={} \
+         max14_final={} kept_pass={} decision={decision} reason={}",
+        audio.len(),
+        live.label(),
+        rms(&kept),
+        rms(&last),
+        kept.max_window,
+        last.max_window,
+        kept.passes(),
+        last.reason.label(),
+    )
+}
+
 /// Whether `energy`, a sum of squares over `samples`, has an RMS of at least
 /// [`RMS_SILENCE_THRESHOLD`].
 fn reaches_rms_threshold(energy: f64, samples: usize) -> bool {
@@ -2410,6 +2563,114 @@ mod tests {
                 "{scale}"
             );
         }
+    }
+
+    /// The gate's verdict as the debug line reports it must match the gate.
+    fn assert_metrics_agree(audio: &[f32]) -> GateMetrics {
+        let metrics = gate_metrics(audio);
+        assert_eq!(metrics.passes(), !is_near_silent(audio));
+        metrics
+    }
+
+    #[test]
+    fn gate_metrics_match_the_gate_on_every_rule() {
+        // Empty and digital zeros.
+        let empty = assert_metrics_agree(&[]);
+        assert_eq!((empty.rms, empty.max_window), (None, 0));
+        assert_eq!(empty.reason, GateReason::Empty);
+        let zeros = assert_metrics_agree(&[0.0; 20_000]);
+        assert_eq!((zeros.rms, zeros.max_window), (Some(0.0), 0));
+        assert_eq!(zeros.reason, GateReason::BelowBoth);
+        // Loud everywhere: the window rule passes first.
+        let loud = assert_metrics_agree(&vec![0.006; 60 * 16_000]);
+        assert_eq!((loud.max_window, loud.reason), (14, GateReason::Window));
+        // Under ten full frames, only the whole-buffer RMS can pass.
+        let short = assert_metrics_agree(&[0.006; 9 * F]);
+        assert_eq!((short.max_window, short.reason), (9, GateReason::Rms));
+        // A soft phrase between long pauses passes on the window alone.
+        let soft = assert_metrics_agree(&quiet_room(10, 5 * 16_000..5 * 16_000 + 8_000, 0.006));
+        assert_eq!(soft.reason, GateReason::Window);
+        assert!(soft.rms.unwrap() < RMS_SILENCE_THRESHOLD);
+    }
+
+    #[test]
+    fn gate_metrics_count_nine_and_ten_frames_within_fourteen() {
+        let start = 16_000 * 5 / F * F;
+        let with = |pattern: &str| {
+            let mut audio = quiet_room(10, 0..0, 0.0);
+            for (i, c) in pattern.chars().enumerate() {
+                if c == 'A' {
+                    audio[start + i * F..start + (i + 1) * F].fill(0.02);
+                }
+            }
+            assert_metrics_agree(&audio)
+        };
+        let nine = with("AAAAAqqqqqAAAAA");
+        assert_eq!((nine.max_window, nine.reason), (9, GateReason::BelowBoth));
+        let ten = with("AAAAAqqqqAAAAA");
+        assert_eq!((ten.max_window, ten.reason), (10, GateReason::Window));
+        // Past the first window the count keeps going: no early exit.
+        assert_eq!(with("AAAAAAAAAAAAAA").max_window, 14);
+    }
+
+    #[test]
+    fn gate_line_shows_when_padding_turns_a_pass_into_a_reject() {
+        // 450 ms of quiet pre-roll and 240 ms of a word at RMS 0.010, padded
+        // with zeros to 20000 samples as the recorder does under one second.
+        let mut kept = vec![0.001; 15 * F];
+        kept.extend(std::iter::repeat_n(0.010, 8 * F));
+        let kept_len = kept.len();
+        let mut audio = kept.clone();
+        audio.resize(20_000, 0.0);
+        let pad_len = audio.len() - kept_len;
+        assert!(!is_near_silent(&kept) && is_near_silent(&audio));
+        let line = dictation_gate_line(&audio, pad_len, LiveStatus::Off);
+        for field in [
+            format!("kept_n={kept_len} "),
+            format!("pad_n={pad_len} "),
+            "final_n=20000 ".into(),
+            "live=off ".into(),
+            "route=none ".into(),
+            "threshold=0.005 ".into(),
+            "rms_kept=0.005953 ".into(),
+            "rms_final=0.004423 ".into(),
+            "max14_kept=8 ".into(),
+            "max14_final=8 ".into(),
+            "kept_pass=true ".into(),
+            "decision=reject ".into(),
+        ] {
+            assert!(line.contains(&field), "{field} in {line}");
+        }
+        assert!(line.ends_with("reason=below_both"), "{line}");
+        // The same samples counted as recorded, not padded, are judged whole.
+        assert!(dictation_gate_line(&audio, 0, LiveStatus::Off).contains("kept_pass=false "));
+    }
+
+    #[test]
+    fn gate_line_covers_empty_live_and_long_recordings() {
+        assert_eq!(
+            dictation_gate_line(&[], 0, LiveStatus::Off),
+            "dictation_gate kept_n=0 pad_n=0 final_n=0 live=off route=none threshold=0.005 \
+             rms_kept=na rms_final=na max14_kept=0 max14_final=0 kept_pass=false \
+             decision=skip reason=empty"
+        );
+        // A live result bypasses the gate even on silence; the reason still
+        // says how batch would have judged it.
+        let line = dictation_gate_line(&[0.0; 64], 0, LiveStatus::Result);
+        assert!(line.contains("live=result route=live "), "{line}");
+        assert!(
+            line.ends_with("decision=bypass reason=below_both"),
+            "{line}"
+        );
+        // A long recording is not padded: kept and final are the same buffer.
+        let long = quiet_room(10, 5 * 16_000..6 * 16_000, 0.006);
+        let line = dictation_gate_line(&long, 0, LiveStatus::Empty);
+        assert!(line.contains("kept_n=160000 pad_n=0 final_n=160000 live=empty route=batch "));
+        assert!(line.contains("max14_kept=14 max14_final=14 kept_pass=true "));
+        assert!(line.ends_with("decision=pass reason=window"), "{line}");
+        // A padding length past the buffer is clamped, never a panic.
+        assert!(dictation_gate_line(&[0.0; 10], 99, LiveStatus::Off)
+            .starts_with("dictation_gate kept_n=0 pad_n=10 final_n=10 "));
     }
 
     fn languages(codes: &[&str]) -> Vec<String> {
