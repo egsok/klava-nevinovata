@@ -13,7 +13,7 @@ use crate::settings::{get_settings, try_update_settings_with, AppSettings, VadBa
 use crate::utils;
 use handy_recorder::{Channels, EndReason, ErrorKind, Recorder, RecorderConfig, StartError};
 use log::{debug, error, info, trace, warn};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -336,6 +336,18 @@ fn restore_mute(prev_muted: Option<bool>) {
 
 const WHISPER_SAMPLE_RATE: usize = 16000;
 
+/// Pad a recording shorter than a second with zeros to 1.25 s. Returns the
+/// samples and how many zeros were appended (0 when none were).
+pub(crate) fn pad_short_recording(mut samples: Vec<f32>) -> (Vec<f32>, usize) {
+    let s_len = samples.len();
+    // debug!("Got {} samples", s_len);
+    if s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
+        samples.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
+    }
+    let pad_len = samples.len() - s_len;
+    (samples, pad_len)
+}
+
 /* ──────────────────────────────────────────────────────────────── */
 
 #[derive(Clone, Debug)]
@@ -615,9 +627,6 @@ pub struct AudioRecordingManager {
     cached_device: Arc<Mutex<Option<(String, String)>>>,
     /// The last recording was all-zero samples, not just audio without speech.
     last_input_silent: Arc<AtomicBool>,
-    /// Zeros appended to the last stopped recording to lengthen a very short
-    /// one; reported in the silence gate's debug line.
-    last_pad_len: Arc<AtomicUsize>,
 }
 
 impl AudioRecordingManager {
@@ -660,7 +669,6 @@ impl AudioRecordingManager {
             capture_generation: Arc::new(AtomicU64::new(0)),
             cached_device: Arc::new(Mutex::new(None)),
             last_input_silent: Arc::new(AtomicBool::new(false)),
-            last_pad_len: Arc::new(AtomicUsize::new(0)),
         };
 
         // Always-on?  Open immediately.
@@ -1346,16 +1354,17 @@ impl AudioRecordingManager {
         self.last_input_silent.load(Ordering::Acquire)
     }
 
-    /// How many zeros the last stopped recording was padded with.
-    pub fn last_pad_len(&self) -> usize {
-        self.last_pad_len.load(Ordering::Acquire)
-    }
-
     pub fn was_cancelled_since(&self, generation: u64) -> bool {
         self.cancel_generation.load(Ordering::Acquire) != generation
     }
 
-    pub fn stop_recording(&self, binding_id: &str, cancel_generation: u64) -> Option<Vec<f32>> {
+    /// The stopped recording's samples, with how many padding zeros were
+    /// appended to them.
+    pub fn stop_recording(
+        &self,
+        binding_id: &str,
+        cancel_generation: u64,
+    ) -> Option<(Vec<f32>, usize)> {
         self.invalidate_recording_readiness();
         let mut state = self.state.lock().unwrap();
 
@@ -1415,18 +1424,7 @@ impl AudioRecordingManager {
                 }
 
                 // Pad if very short
-                let s_len = samples.len();
-                // debug!("Got {} samples", s_len);
-                if s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
-                    let mut padded = samples;
-                    padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
-                    self.last_pad_len
-                        .store(padded.len() - s_len, Ordering::Release);
-                    Some(padded)
-                } else {
-                    self.last_pad_len.store(0, Ordering::Release);
-                    Some(samples)
-                }
+                Some(pad_short_recording(samples))
             }
             _ => None,
         }
@@ -1477,6 +1475,28 @@ impl AudioRecordingManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn padding_reports_only_the_zeros_it_appended() {
+        // Each recording is judged on its own: a padded one never leaves its
+        // padding length to the next.
+        for (len, pad) in [
+            (1, 19_999),
+            (15_999, 4_001),
+            (16_000, 0),
+            (20_000, 0),
+            (0, 0),
+        ] {
+            // Real zeros at the end of the recording are not padding.
+            let mut samples = vec![0.01; len];
+            samples[len.saturating_sub(100)..].fill(0.0);
+            let (padded, pad_len) = pad_short_recording(samples.clone());
+            assert_eq!(pad_len, pad, "{len}");
+            assert_eq!(padded.len(), len + pad, "{len}");
+            assert_eq!(padded[..len], samples[..], "{len}");
+            assert!(padded[len..].iter().all(|&s| s == 0.0), "{len}");
+        }
+    }
 
     // Read only, so running the tests never mutes anything.
     #[cfg(target_os = "macos")]

@@ -193,6 +193,39 @@ impl StreamRouter {
     pub fn is_open(&self) -> bool {
         self.open.load(Ordering::Relaxed)
     }
+
+    /// Close the route and tell its worker to drop what it has. Returns
+    /// whether a route was open.
+    fn cancel(&self) -> bool {
+        let Some(route) = self.take() else {
+            return false;
+        };
+        route.cancelled.store(true, Ordering::Release);
+        let _ = route.tx.send(StreamCmd::Cancel);
+        true
+    }
+
+    /// Close the route and ask its worker for the live result of a recording
+    /// of `recorded_samples`, with what came of it for the gate's debug line.
+    /// `Err` only when the worker reports one (a cancelled finalize).
+    fn finalize(&self, recorded_samples: usize) -> Result<(Option<RunOutcome>, LiveStatus)> {
+        let Some(route) = self.take() else {
+            return Ok((None, LiveStatus::NoRoute));
+        };
+        let (reply_tx, reply_rx) = mpsc::channel();
+        let finalize = StreamCmd::Finalize {
+            reply: reply_tx,
+            samples: recorded_samples,
+        };
+        if route.tx.send(finalize).is_err() {
+            return Ok((None, LiveStatus::NoResult));
+        }
+        match reply_rx.recv() {
+            Ok(Ok(Some(outcome))) => Ok((Some(outcome), LiveStatus::Result)),
+            Ok(Ok(None)) | Err(_) => Ok((None, LiveStatus::NoResult)),
+            Ok(Err(e)) => Err(e.into()),
+        }
+    }
 }
 
 /// RAII guard that clears the `is_loading` flag and notifies waiters on drop.
@@ -931,33 +964,17 @@ impl TranscriptionManager {
     /// cancelled. There is no timeout here: waiting behind a model load is a
     /// queue position, not a failure (#1841), and the engine bounds the
     /// finalize itself by the audio it still has to decode.
-    fn finalize_live(&self, recorded_samples: usize) -> Result<Option<RunOutcome>> {
-        let Some(route) = self.router.take() else {
-            return Ok(None);
-        };
-        let (reply_tx, reply_rx) = mpsc::channel();
-        let finalize = StreamCmd::Finalize {
-            reply: reply_tx,
-            samples: recorded_samples,
-        };
-        if route.tx.send(finalize).is_err() {
-            return Ok(None);
-        }
-        match reply_rx.recv() {
-            Ok(Ok(outcome)) => Ok(outcome),
-            Ok(Err(e)) => Err(e.into()),
-            Err(_) => Ok(None),
-        }
+    fn finalize_live(&self, recorded_samples: usize) -> Result<(Option<RunOutcome>, LiveStatus)> {
+        self.router.finalize(recorded_samples)
     }
 
     /// Abandon any live decode without producing text (e.g. on cancel). A
     /// chunk already decoding finishes; audio queued behind it is dropped.
-    pub fn cancel_stream(&self) {
-        if let Some(route) = self.router.take() {
-            route.cancelled.store(true, Ordering::Release);
-            let _ = route.tx.send(StreamCmd::Cancel);
-        }
+    /// Returns whether a live route was open.
+    pub fn cancel_stream(&self) -> bool {
+        let had_route = self.router.cancel();
         self.stream_active.store(false, Ordering::Release);
+        had_route
     }
 
     /// Stop the transcription in progress (a batch run or stream finalize),
@@ -989,13 +1006,7 @@ impl TranscriptionManager {
     /// recording; it only goes into the silence gate's debug line.
     pub fn transcribe_recording(&self, samples: Vec<f32>, pad_len: usize) -> Result<Transcription> {
         let started = Instant::now();
-        let live_open = self.router.is_open();
-        let live = self.finalize_live(samples.len())?;
-        let live_status = match (live_open, live.is_some()) {
-            (_, true) => LiveStatus::Result,
-            (true, false) => LiveStatus::Empty,
-            (false, false) => LiveStatus::Off,
-        };
+        let (live, live_status) = self.finalize_live(samples.len())?;
         log_dictation_gate(&samples, pad_len, live_status);
         self.complete(started, samples, live)
     }
@@ -1719,24 +1730,29 @@ fn is_near_silent(audio: &[f32]) -> bool {
     !reaches_rms_threshold(total, audio.len())
 }
 
-/// What the live decode gave a finished dictation, for the gate's debug line.
+/// What came of the live route when a dictation stopped, for the gate's
+/// debug line. Only what was observed: whether a decoder ever ran behind an
+/// open route is not known here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveStatus {
-    /// No live decode was open when the recording stopped: not in use, or
-    /// its worker had already ended.
-    Off,
-    /// A live decode ran but gave no result, so the recording goes to batch.
-    Empty,
+    /// No live route was open when the recording stopped.
+    NoRoute,
+    /// A route was open but gave no usable result (its worker declined,
+    /// failed, had gone, or decoded nothing usable): the gate decides.
+    NoResult,
     /// The live result is used; the gate is not applied.
     Result,
+    /// The capture was empty, so an open route was cancelled unasked.
+    Skipped,
 }
 
 impl LiveStatus {
     fn label(self) -> &'static str {
         match self {
-            LiveStatus::Off => "off",
-            LiveStatus::Empty => "empty",
+            LiveStatus::NoRoute => "no_route",
+            LiveStatus::NoResult => "no_result",
             LiveStatus::Result => "result",
+            LiveStatus::Skipped => "skipped",
         }
     }
 }
@@ -1781,6 +1797,8 @@ struct GateMetrics {
     /// The most active frames in any `GATE_WINDOW_FRAMES` consecutive full
     /// frames, counting the first windows that are not yet full.
     max_window: u32,
+    /// RMS of the loudest full frame; `None` when there is none.
+    peak_frame: Option<f64>,
     reason: GateReason,
 }
 
@@ -1796,6 +1814,7 @@ fn gate_metrics(audio: &[f32]) -> GateMetrics {
         return GateMetrics {
             rms: None,
             max_window: 0,
+            peak_frame: None,
             reason: GateReason::Empty,
         };
     }
@@ -1803,6 +1822,7 @@ fn gate_metrics(audio: &[f32]) -> GateMetrics {
     let mut total = 0.0f64;
     let mut active = 0u16;
     let mut max_window = 0;
+    let mut peak_energy: Option<f64> = None;
     for frame in audio.chunks(GATE_FRAME) {
         let energy: f64 = frame.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
         total += energy;
@@ -1810,6 +1830,7 @@ fn gate_metrics(audio: &[f32]) -> GateMetrics {
             active =
                 ((active << 1) | u16::from(reaches_rms_threshold(energy, GATE_FRAME))) & window;
             max_window = max_window.max(active.count_ones());
+            peak_energy = Some(peak_energy.map_or(energy, |peak| peak.max(energy)));
         }
     }
     let reason = if max_window >= GATE_ACTIVE_FRAMES {
@@ -1822,13 +1843,16 @@ fn gate_metrics(audio: &[f32]) -> GateMetrics {
     GateMetrics {
         rms: Some((total / audio.len() as f64).sqrt()),
         max_window,
+        peak_frame: peak_energy.map(|energy| (energy / GATE_FRAME as f64).sqrt()),
         reason,
     }
 }
 
 /// The gate's debug line for a dictation whose last `pad_len` samples are
 /// padding zeros. `reason` is the gate's rule on the final buffer, also when
-/// a live result bypasses the gate.
+/// a live result bypasses the gate. `route` is the decoder chosen after the
+/// gate: `none` when the gate skipped or rejected the recording, not that it
+/// went unchecked.
 fn dictation_gate_line(audio: &[f32], pad_len: usize, live: LiveStatus) -> String {
     let pad_len = pad_len.min(audio.len());
     let kept_len = audio.len() - pad_len;
@@ -1847,15 +1871,16 @@ fn dictation_gate_line(audio: &[f32], pad_len: usize, live: LiveStatus) -> Strin
     } else {
         ("reject", "none")
     };
-    let rms = |m: &GateMetrics| m.rms.map_or("na".to_string(), |r| format!("{r:.6}"));
+    let num = |value: Option<f64>| value.map_or("na".to_string(), |v| format!("{v:.6}"));
     format!(
         "dictation_gate kept_n={kept_len} pad_n={pad_len} final_n={} live={} route={route} \
-         threshold={RMS_SILENCE_THRESHOLD} rms_kept={} rms_final={} max14_kept={} \
-         max14_final={} kept_pass={} decision={decision} reason={}",
+         threshold={RMS_SILENCE_THRESHOLD} rms_kept={} rms_final={} peak_frame_kept={} \
+         max14_kept={} max14_final={} kept_pass={} decision={decision} reason={}",
         audio.len(),
         live.label(),
-        rms(&kept),
-        rms(&last),
+        num(kept.rms),
+        num(last.rms),
+        num(kept.peak_frame),
         kept.max_window,
         last.max_window,
         kept.passes(),
@@ -2613,64 +2638,204 @@ mod tests {
         assert_eq!(with("AAAAAAAAAAAAAA").max_window, 14);
     }
 
+    /// Pad `kept` the way the recorder does and return the gate's line.
+    fn padded_line(kept: &[f32], live: LiveStatus) -> (String, usize) {
+        let (audio, pad_len) = crate::managers::audio::pad_short_recording(kept.to_vec());
+        (dictation_gate_line(&audio, pad_len, live), pad_len)
+    }
+
+    fn assert_fields(line: &str, fields: &[&str]) {
+        for field in fields {
+            assert!(
+                line.contains(&format!("{field} ")) || line.ends_with(field),
+                "{field} in {line}"
+            );
+        }
+    }
+
     #[test]
     fn gate_line_shows_when_padding_turns_a_pass_into_a_reject() {
-        // 450 ms of quiet pre-roll and 240 ms of a word at RMS 0.010, padded
-        // with zeros to 20000 samples as the recorder does under one second.
+        // 450 ms of quiet pre-roll and 240 ms of a word at RMS 0.010; the
+        // recorder pads it with zeros to 20000 samples.
         let mut kept = vec![0.001; 15 * F];
         kept.extend(std::iter::repeat_n(0.010, 8 * F));
-        let kept_len = kept.len();
-        let mut audio = kept.clone();
-        audio.resize(20_000, 0.0);
-        let pad_len = audio.len() - kept_len;
-        assert!(!is_near_silent(&kept) && is_near_silent(&audio));
-        let line = dictation_gate_line(&audio, pad_len, LiveStatus::Off);
-        for field in [
-            format!("kept_n={kept_len} "),
-            format!("pad_n={pad_len} "),
-            "final_n=20000 ".into(),
-            "live=off ".into(),
-            "route=none ".into(),
-            "threshold=0.005 ".into(),
-            "rms_kept=0.005953 ".into(),
-            "rms_final=0.004423 ".into(),
-            "max14_kept=8 ".into(),
-            "max14_final=8 ".into(),
-            "kept_pass=true ".into(),
-            "decision=reject ".into(),
-        ] {
-            assert!(line.contains(&field), "{field} in {line}");
-        }
-        assert!(line.ends_with("reason=below_both"), "{line}");
+        assert_eq!(kept.len(), 11_040);
+        let (line, pad_len) = padded_line(&kept, LiveStatus::NoRoute);
+        assert_eq!(pad_len, 8_960);
+        assert_fields(
+            &line,
+            &[
+                "kept_n=11040",
+                "pad_n=8960",
+                "final_n=20000",
+                "live=no_route",
+                "route=none",
+                "threshold=0.005",
+                "rms_kept=0.005953",
+                "rms_final=0.004423",
+                "peak_frame_kept=0.010000",
+                "max14_kept=8",
+                "max14_final=8",
+                "kept_pass=true",
+                "decision=reject",
+                "reason=below_both",
+            ],
+        );
         // The same samples counted as recorded, not padded, are judged whole.
-        assert!(dictation_gate_line(&audio, 0, LiveStatus::Off).contains("kept_pass=false "));
+        let (audio, _) = crate::managers::audio::pad_short_recording(kept);
+        assert!(dictation_gate_line(&audio, 0, LiveStatus::NoRoute).contains("kept_pass=false "));
+    }
+
+    #[test]
+    fn gate_line_shows_when_padding_completes_a_tenth_frame() {
+        // 360 ms of digital silence, nine frames at 0.006, then half a frame
+        // at 0.008. Padding fills that frame with zeros and makes it the
+        // tenth active one (RMS 0.005657): the window passes after padding
+        // although the recording alone falls under both rules.
+        let mut kept = vec![0.0; 12 * F];
+        kept.extend(std::iter::repeat_n(0.006, 9 * F));
+        kept.extend(std::iter::repeat_n(0.008, F / 2));
+        assert_eq!(kept.len(), 10_320);
+        let (line, pad_len) = padded_line(&kept, LiveStatus::NoResult);
+        assert_eq!(pad_len, 9_680);
+        assert_fields(
+            &line,
+            &[
+                "kept_n=10320",
+                "pad_n=9680",
+                "live=no_result",
+                "route=batch",
+                "rms_kept=0.004069",
+                "rms_final=0.002923",
+                "peak_frame_kept=0.006000",
+                "max14_kept=9",
+                "max14_final=10",
+                "kept_pass=false",
+                "decision=pass",
+                "reason=window",
+            ],
+        );
     }
 
     #[test]
     fn gate_line_covers_empty_live_and_long_recordings() {
         assert_eq!(
-            dictation_gate_line(&[], 0, LiveStatus::Off),
-            "dictation_gate kept_n=0 pad_n=0 final_n=0 live=off route=none threshold=0.005 \
-             rms_kept=na rms_final=na max14_kept=0 max14_final=0 kept_pass=false \
-             decision=skip reason=empty"
+            dictation_gate_line(&[], 0, LiveStatus::Skipped),
+            "dictation_gate kept_n=0 pad_n=0 final_n=0 live=skipped route=none \
+             threshold=0.005 rms_kept=na rms_final=na peak_frame_kept=na max14_kept=0 \
+             max14_final=0 kept_pass=false decision=skip reason=empty"
         );
         // A live result bypasses the gate even on silence; the reason still
         // says how batch would have judged it.
         let line = dictation_gate_line(&[0.0; 64], 0, LiveStatus::Result);
-        assert!(line.contains("live=result route=live "), "{line}");
-        assert!(
-            line.ends_with("decision=bypass reason=below_both"),
-            "{line}"
+        assert_fields(
+            &line,
+            &[
+                "live=result",
+                "route=live",
+                "peak_frame_kept=na",
+                "decision=bypass",
+                "reason=below_both",
+            ],
         );
         // A long recording is not padded: kept and final are the same buffer.
         let long = quiet_room(10, 5 * 16_000..6 * 16_000, 0.006);
-        let line = dictation_gate_line(&long, 0, LiveStatus::Empty);
-        assert!(line.contains("kept_n=160000 pad_n=0 final_n=160000 live=empty route=batch "));
-        assert!(line.contains("max14_kept=14 max14_final=14 kept_pass=true "));
-        assert!(line.ends_with("decision=pass reason=window"), "{line}");
+        let (line, pad_len) = padded_line(&long, LiveStatus::NoResult);
+        assert_eq!(pad_len, 0);
+        assert_fields(
+            &line,
+            &[
+                "kept_n=160000 pad_n=0 final_n=160000 live=no_result route=batch",
+                "rms_kept=0.002121 rms_final=0.002121 peak_frame_kept=0.006000",
+                "max14_kept=14 max14_final=14 kept_pass=true",
+                "decision=pass reason=window",
+            ],
+        );
         // A padding length past the buffer is clamped, never a panic.
-        assert!(dictation_gate_line(&[0.0; 10], 99, LiveStatus::Off)
+        assert!(dictation_gate_line(&[0.0; 10], 99, LiveStatus::NoRoute)
             .starts_with("dictation_gate kept_n=0 pad_n=10 final_n=10 "));
+    }
+
+    fn live_outcome(text: &str) -> RunOutcome {
+        RunOutcome {
+            setup: RunSetup {
+                run_options: RunOptions::default(),
+                is_whisper: false,
+                language: LanguageDecision {
+                    language: None,
+                    source: LanguageSource::Model,
+                },
+                languages: vec![],
+                applied_language_hint: None,
+                output_was_translated: false,
+            },
+            text: text.into(),
+            model_detected_language: None,
+        }
+    }
+
+    /// Open `router` with a worker that answers its finalize with `reply`.
+    fn worker_replies(
+        router: &StreamRouter,
+        reply: StreamFinalizeReply,
+    ) -> std::thread::JoinHandle<()> {
+        let (rx, _) = router.open();
+        std::thread::spawn(move || {
+            while let Ok(cmd) = rx.recv() {
+                if let StreamCmd::Finalize { reply: tx, .. } = cmd {
+                    let _ = tx.send(reply);
+                    break;
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn live_status_reports_what_the_route_returned() {
+        let router = StreamRouter::new();
+        // No route.
+        let (outcome, status) = router.finalize(100).unwrap();
+        assert!(outcome.is_none());
+        assert_eq!(status, LiveStatus::NoRoute);
+        // A worker that declined live decoding (as when the loaded model can
+        // not stream) still answers, with no result.
+        let (rx, _) = router.open();
+        router.feed(&[0.1; 160]);
+        let worker = std::thread::spawn(move || drain_until_finalize(rx));
+        let (outcome, status) = router.finalize(160).unwrap();
+        worker.join().unwrap();
+        assert!(outcome.is_none());
+        assert_eq!(status, LiveStatus::NoResult);
+        // A worker that has gone.
+        drop(router.open());
+        let (outcome, status) = router.finalize(160).unwrap();
+        assert!(outcome.is_none());
+        assert_eq!(status, LiveStatus::NoResult);
+        // A result is used, even an empty one.
+        let worker = worker_replies(&router, Ok(Some(live_outcome(""))));
+        let (outcome, status) = router.finalize(160).unwrap();
+        worker.join().unwrap();
+        assert_eq!(outcome.unwrap().text, "");
+        assert_eq!(status, LiveStatus::Result);
+        // A cancelled finalize stays an error, as before.
+        let worker = worker_replies(&router, Err(EngineError::Cancelled));
+        assert!(router.finalize(160).is_err());
+        worker.join().unwrap();
+        // Each finalize closes the route.
+        assert!(!router.is_open());
+    }
+
+    #[test]
+    fn cancelling_reports_whether_a_route_was_open() {
+        let router = StreamRouter::new();
+        assert!(!router.cancel());
+        let (rx, cancelled) = router.open();
+        assert!(router.cancel());
+        assert!(cancelled.load(Ordering::Acquire));
+        assert!(matches!(rx.recv(), Ok(StreamCmd::Cancel)));
+        assert!(!router.is_open());
+        assert!(!router.cancel());
+        assert_eq!(router.finalize(0).unwrap().1, LiveStatus::NoRoute);
     }
 
     fn languages(codes: &[&str]) -> Vec<String> {

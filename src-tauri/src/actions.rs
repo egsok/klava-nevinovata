@@ -749,11 +749,10 @@ impl ShortcutAction for TranscribeAction {
             );
 
             let stop_recording_time = Instant::now();
-            if let Some(samples) = rm.stop_recording(&binding_id, cancel_generation) {
+            if let Some((samples, pad_len)) = rm.stop_recording(&binding_id, cancel_generation) {
                 // Read now: by the time transcribing ends, another take may
                 // have replaced it.
                 let input_silent = rm.last_input_silent();
-                let pad_len = rm.last_pad_len();
                 debug!(
                     "Recording stopped and samples retrieved in {:?}, sample count: {}",
                     stop_recording_time.elapsed(),
@@ -770,10 +769,14 @@ impl ShortcutAction for TranscribeAction {
 
                 if samples.is_empty() {
                     debug!("Recording produced no audio samples; skipping persistence");
-                    log_dictation_gate(&samples, 0, LiveStatus::Off);
                     // Tear down any streaming worker so its channel doesn't leak
                     // and block the next start_stream.
-                    tm.cancel_stream();
+                    let live = if tm.cancel_stream() {
+                        LiveStatus::Skipped
+                    } else {
+                        LiveStatus::NoRoute
+                    };
+                    log_dictation_gate(&samples, 0, live);
                     finish_without_text(&ah, input_silent, 0, stop_time);
                 } else {
                     // Save WAV concurrently with transcription
