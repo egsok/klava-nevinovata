@@ -16,13 +16,14 @@
 
 use std::sync::{mpsc::Sender, Arc, Mutex, Once};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use log::{debug, error, info, warn};
 use tauri::Manager;
-use windows::core::{w, PCWSTR};
+use windows::core::{w, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
-    SetLastError, ERROR_SUCCESS, HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
+    CloseHandle, SetLastError, ERROR_SUCCESS, HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT,
+    WPARAM,
 };
 
 use super::{evaluate, send_chord, TxState, WaitDecision};
@@ -31,9 +32,9 @@ use crate::input::EnigoState;
 use crate::settings::{AutoSubmitKey, ClipboardHandling, PasteMethod};
 use windows::Win32::Foundation::GlobalFree;
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
-    GetClipboardSequenceNumber, GetOpenClipboardWindow, OpenClipboard, RegisterClipboardFormatW,
-    SetClipboardData,
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    GetClipboardFormatNameW, GetClipboardOwner, GetClipboardSequenceNumber, GetOpenClipboardWindow,
+    OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
@@ -43,6 +44,9 @@ use windows::Win32::System::Ole::{
     CF_BITMAP, CF_DSPBITMAP, CF_DSPENHMETAFILE, CF_DSPMETAFILEPICT, CF_DSPTEXT, CF_ENHMETAFILE,
     CF_OWNERDISPLAY, CF_PALETTE, CF_UNICODETEXT,
 };
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyImage, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId, KillTimer,
@@ -50,6 +54,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HWND_MESSAGE, IMAGE_FLAGS, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD,
     WM_RENDERALLFORMATS, WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
 };
+
+/// A clipboard format that took at least this long to read gets named in the log.
+const SLOW_FORMAT: Duration = Duration::from_millis(20);
 
 const CLASS_NAME: PCWSTR = w!("HandyPasteTxWindow");
 const TIMER_ID: usize = 1;
@@ -126,6 +133,78 @@ unsafe fn window_pid(hwnd: HWND) -> u32 {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
     }
     pid
+}
+
+/// The executable's file name, without its path. Empty when it can't be read.
+unsafe fn process_name(pid: u32) -> String {
+    if pid == 0 {
+        return String::new();
+    }
+    let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+        return String::new();
+    };
+    let mut buffer = [0u16; 1024];
+    let mut len = buffer.len() as u32;
+    let read = QueryFullProcessImageNameW(
+        process,
+        PROCESS_NAME_WIN32,
+        PWSTR(buffer.as_mut_ptr()),
+        &mut len,
+    );
+    let _ = CloseHandle(process);
+    if read.is_err() {
+        return String::new();
+    }
+    let path = String::from_utf16_lossy(&buffer[..len as usize]);
+    path.rsplit('\\').next().unwrap_or_default().to_string()
+}
+
+/// Where the time before publishing went. Reading a format can wait for the
+/// app that owns the clipboard to produce it. Never holds clipboard content.
+#[derive(Default)]
+struct SnapshotTiming {
+    formats: usize,
+    bytes: usize,
+    open: Duration,
+    read: Duration,
+    slow: Vec<(u32, Duration)>,
+}
+
+impl SnapshotTiming {
+    fn record(&mut self, format: u32, took: Duration) {
+        self.formats += 1;
+        self.read += took;
+        if took >= SLOW_FORMAT {
+            self.slow.push((format, took));
+        }
+    }
+
+    fn summary(&self, name: impl Fn(u32) -> String) -> String {
+        let slow: Vec<_> = self
+            .slow
+            .iter()
+            .map(|(format, took)| format!("{}={}ms", name(*format), took.as_millis()))
+            .collect();
+        format!(
+            "open_ms={} read_ms={} formats={} bytes={} slow=[{}]",
+            self.open.as_millis(),
+            self.read.as_millis(),
+            self.formats,
+            self.bytes,
+            slow.join(", ")
+        )
+    }
+}
+
+/// A registered format's name, or the number of a predefined one.
+fn format_name(format: u32) -> String {
+    let mut buffer = [0u16; 128];
+    let len = unsafe { GetClipboardFormatNameW(format, &mut buffer) };
+    if len > 0 {
+        String::from_utf16_lossy(&buffer[..len as usize])
+    } else {
+        format!("#{format}")
+    }
 }
 
 fn render_summary(text: &[u16]) -> String {
@@ -338,8 +417,11 @@ unsafe fn restore_snapshot(shared: &WinTxShared) {
     info!("[reliable-paste] restored previous clipboard");
 }
 
-unsafe fn snapshot_clipboard(hwnd: HWND, shared: &WinTxShared) -> Result<(), String> {
+unsafe fn snapshot_clipboard(hwnd: HWND, shared: &WinTxShared) -> Result<SnapshotTiming, String> {
+    let mut timing = SnapshotTiming::default();
+    let opening = Instant::now();
     OpenClipboard(Some(hwnd)).map_err(|e| format!("OpenClipboard failed: {e}"))?;
+    timing.open = opening.elapsed();
     let mut formats = Vec::new();
     let mut format = 0u32;
     loop {
@@ -349,7 +431,10 @@ unsafe fn snapshot_clipboard(hwnd: HWND, shared: &WinTxShared) -> Result<(), Str
         }
         if format == CF_BITMAP.0 as u32 {
             // GDI object, not global memory: duplicate the handle instead.
-            if let Ok(handle) = GetClipboardData(CF_BITMAP.0 as u32) {
+            let reading = Instant::now();
+            let data = GetClipboardData(CF_BITMAP.0 as u32);
+            timing.record(format, reading.elapsed());
+            if let Ok(handle) = data {
                 if let Ok(copy) =
                     CopyImage(handle, IMAGE_BITMAP_TYPE, 0, 0, LR_CREATEDIBSECTION_FLAG)
                 {
@@ -372,7 +457,10 @@ unsafe fn snapshot_clipboard(hwnd: HWND, shared: &WinTxShared) -> Result<(), Str
         {
             continue;
         }
-        if let Ok(handle) = GetClipboardData(format) {
+        let reading = Instant::now();
+        let data = GetClipboardData(format);
+        timing.record(format, reading.elapsed());
+        if let Ok(handle) = data {
             let hg = HGLOBAL(handle.0);
             let size = GlobalSize(hg);
             if size == 0 || size > MAX_FORMAT_BYTES {
@@ -384,6 +472,7 @@ unsafe fn snapshot_clipboard(hwnd: HWND, shared: &WinTxShared) -> Result<(), Str
             }
             let data = std::slice::from_raw_parts(ptr, size).to_vec();
             let _ = GlobalUnlock(hg);
+            timing.bytes += data.len();
             formats.push(SavedFormat { format, data });
         }
     }
@@ -391,7 +480,7 @@ unsafe fn snapshot_clipboard(hwnd: HWND, shared: &WinTxShared) -> Result<(), Str
     if let Ok(mut slot) = shared.snapshot.lock() {
         *slot = formats;
     }
-    Ok(())
+    Ok(timing)
 }
 
 /// Publishes the transcript as a delayed-render promise plus clipboard
@@ -538,7 +627,9 @@ fn pump_thread(shared: Arc<WinTxShared>, ready: Sender<Result<(), String>>) {
     unsafe {
         // Settle any previous transaction first so the snapshot captures the
         // user's original clipboard, not the previous transcript.
+        let started = Instant::now();
         flush_pending();
+        let flushed = started.elapsed();
 
         let hinstance = match GetModuleHandleW(PCWSTR::null()) {
             Ok(hmodule) => HINSTANCE(hmodule.0),
@@ -575,9 +666,22 @@ fn pump_thread(shared: Arc<WinTxShared>, ready: Sender<Result<(), String>>) {
             Arc::into_raw(shared.clone()) as *const _ as isize,
         );
 
+        // Read before the snapshot: publishing makes us the owner.
+        let owner = GetClipboardOwner()
+            .map(|hwnd| window_pid(hwnd))
+            .unwrap_or(0);
         let published = match snapshot_clipboard(hwnd, &shared) {
-            Ok(()) => match publish(hwnd) {
-                Ok(sequence) => Ok(sequence),
+            Ok(timing) => match publish(hwnd) {
+                Ok(sequence) => {
+                    debug!(
+                        "paste_snapshot total_ms={} flush_ms={} owner_pid={owner} owner={:?} {}",
+                        started.elapsed().as_millis(),
+                        flushed.as_millis(),
+                        process_name(owner),
+                        timing.summary(format_name)
+                    );
+                    Ok(sequence)
+                }
                 Err(e) => {
                     // publish may have emptied the clipboard before failing;
                     // put the snapshot back so the legacy fallback's own
@@ -673,6 +777,17 @@ pub(super) fn run(
 #[cfg(test)]
 mod lease_tests {
     use super::*;
+
+    #[test]
+    fn snapshot_timing_names_only_slow_formats() {
+        let mut timing = SnapshotTiming::default();
+        timing.record(13, Duration::from_millis(1));
+        timing.record(49161, Duration::from_millis(1900));
+        assert_eq!(
+            timing.summary(|format| format!("f{format}")),
+            "open_ms=0 read_ms=1901 formats=2 bytes=0 slow=[f49161=1900ms]"
+        );
+    }
 
     #[test]
     fn render_summary_counts_replacements_without_logging_content() {

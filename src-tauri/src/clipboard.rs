@@ -1221,7 +1221,12 @@ fn paste_as_configured(
                     settings.clipboard_handling,
                 );
                 let reliable_transaction = Arc::clone(&transaction);
+                let queued = Instant::now();
                 let reliable_result = with_enigo(&app_handle, move |enigo| {
+                    log::debug!(
+                        "paste_queue main_thread_wait_ms={}",
+                        queued.elapsed().as_millis()
+                    );
                     crate::paste_tx::try_reliable_paste(
                         &text,
                         &app,
