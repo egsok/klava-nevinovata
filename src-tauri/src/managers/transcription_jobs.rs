@@ -415,6 +415,7 @@ impl TranscriptionJobManager {
             return Ok(JobEnd::Cancelled);
         };
         if text.is_empty() {
+            hm.mark_no_speech(entry.id)?;
             return Err(anyhow!("Recording contains no speech"));
         }
         if cancelled.load(Ordering::Acquire) {

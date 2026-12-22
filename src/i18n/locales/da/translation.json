@@ -752,6 +752,7 @@
       "cancelTranscription": "Annuller transskription",
       "transcribing": "Transskriberer...",
       "transcriptionFailed": "Transskription mislykkedes. Du kan transskribere igen ved hjælp af genforsøgsikonet.",
+      "noSpeech": "Ingen tale genkendt. Du kan transskribere igen ved hjælp af genforsøgsikonet.",
       "notTranscribed": "Ikke transskriberet. Du kan transskribere den ved hjælp af genforsøgsikonet.",
       "transcribeFile": "Transskriber fil",
       "mediaFiles": "Lyd og video",

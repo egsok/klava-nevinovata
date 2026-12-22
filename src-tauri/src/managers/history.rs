@@ -42,12 +42,12 @@ pub(crate) fn schema_version() -> i32 {
 }
 /// Nullable columns added outside [`MIGRATIONS`]; see
 /// [`HistoryManager::apply_migrations`].
-const ADDED_COLUMNS: &[&str] = &["source_name", "language", "language_source"];
+const ADDED_COLUMNS: &[&str] = &["source_name", "language", "language_source", "no_speech"];
 
 /// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
-    language_source";
+    language_source, no_speech";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct PaginatedHistory {
@@ -86,6 +86,9 @@ pub struct HistoryEntry {
     pub language: Option<String>,
     /// How that language was chosen; `None` before it was recorded.
     pub language_source: Option<LanguageSource>,
+    /// The transcription ran and found no speech, so an empty text isn't a
+    /// failure. False for entries saved before this was recorded.
+    pub no_speech: bool,
 }
 
 pub struct HistoryManager {
@@ -100,6 +103,11 @@ fn split_language(language: Option<LanguageDecision>) -> (Option<String>, Option
         Some(decision) => (decision.language, Some(decision.source)),
         None => (None, None),
     }
+}
+
+/// Whether a transcription ran and came back empty; `None` is a failed one.
+fn is_no_speech(transcription_text: Option<&str>) -> bool {
+    transcription_text.is_some_and(|text| text.trim().is_empty())
 }
 
 impl HistoryManager {
@@ -277,6 +285,7 @@ impl HistoryManager {
                 .get::<_, Option<String>>("language_source")?
                 .as_deref()
                 .and_then(LanguageSource::parse),
+            no_speech: row.get::<_, Option<String>>("no_speech")?.is_some(),
         })
     }
 
@@ -286,29 +295,32 @@ impl HistoryManager {
 
     /// Save a new history entry to the database.
     /// The WAV file should already have been written to the recordings directory.
+    /// `transcription_text` is `None` when the transcription failed.
     pub fn save_entry(
         &self,
         file_name: String,
-        transcription_text: String,
+        transcription_text: Option<String>,
         post_process_requested: bool,
         post_processed_text: Option<String>,
         post_process_prompt: Option<String>,
         language: Option<LanguageDecision>,
     ) -> Result<HistoryEntry> {
         let (language, language_source) = split_language(language);
+        let no_speech = is_no_speech(transcription_text.as_deref());
         let entry = self.insert_entry(HistoryEntry {
             id: 0,
             file_name,
             timestamp: Utc::now().timestamp(),
             saved: false,
             title: String::new(),
-            transcription_text,
+            transcription_text: transcription_text.unwrap_or_default(),
             post_processed_text,
             post_process_prompt,
             post_process_requested,
             source_name: None,
             language,
             language_source,
+            no_speech,
         })?;
 
         self.cleanup_old_entries()?;
@@ -333,6 +345,7 @@ impl HistoryManager {
             source_name: Some(source_name),
             language: None,
             language_source: None,
+            no_speech: false,
         })
     }
 
@@ -353,8 +366,9 @@ impl HistoryManager {
                 post_process_requested,
                 source_name,
                 language,
-                language_source
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                language_source,
+                no_speech
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 &entry.file_name,
                 entry.timestamp,
@@ -367,6 +381,7 @@ impl HistoryManager {
                 &entry.source_name,
                 &entry.language,
                 entry.language_source.map(LanguageSource::as_str),
+                entry.no_speech.then_some("1"),
             ],
         )?;
         entry.id = conn.last_insert_rowid();
@@ -402,7 +417,8 @@ impl HistoryManager {
                  post_processed_text = ?2,
                  post_process_prompt = ?3,
                  language = ?4,
-                 language_source = ?5
+                 language_source = ?5,
+                 no_speech = NULL
              WHERE id = ?6",
             params![
                 transcription_text,
@@ -418,13 +434,36 @@ impl HistoryManager {
             return Err(anyhow!("History entry {} not found", id));
         }
 
+        debug!("Updated transcription for history entry {}", id);
+        self.announce_update(&conn, id)
+    }
+
+    /// Record that a retry found no speech. An entry that already has a text
+    /// keeps it and isn't marked.
+    pub fn mark_no_speech(&self, id: i64) -> Result<()> {
+        let conn = self.get_connection()?;
+        if Self::mark_no_speech_with_conn(&conn, id)? {
+            self.announce_update(&conn, id)?;
+        }
+        Ok(())
+    }
+
+    fn mark_no_speech_with_conn(conn: &Connection, id: i64) -> Result<bool> {
+        let updated = conn.execute(
+            "UPDATE transcription_history SET no_speech = '1'
+             WHERE id = ?1 AND TRIM(transcription_text) = ''",
+            [id],
+        )?;
+        Ok(updated > 0)
+    }
+
+    /// Read an entry back and tell the frontend it changed.
+    fn announce_update(&self, conn: &Connection, id: i64) -> Result<HistoryEntry> {
         let entry = conn.query_row(
             &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
             params![id],
             Self::map_history_entry,
         )?;
-
-        debug!("Updated transcription for history entry {}", id);
 
         if let Err(e) = (HistoryUpdatePayload::Updated {
             entry: entry.clone(),
@@ -774,7 +813,8 @@ mod tests {
                 post_process_requested BOOLEAN NOT NULL DEFAULT 0,
                 source_name TEXT,
                 language TEXT,
-                language_source TEXT
+                language_source TEXT,
+                no_speech TEXT
             );",
         )
         .expect("create transcription_history table");
@@ -864,6 +904,35 @@ mod tests {
         assert_eq!(entry.language.as_deref(), Some("de"));
         assert_eq!(entry.language_source, Some(LanguageSource::Detected));
         assert_eq!(latest("from_the_future").language_source, None);
+    }
+
+    #[test]
+    fn only_a_finished_empty_transcription_is_no_speech() {
+        assert!(is_no_speech(Some("")));
+        assert!(is_no_speech(Some(" \n")));
+        assert!(!is_no_speech(Some("hello")));
+        assert!(!is_no_speech(None));
+    }
+
+    #[test]
+    fn a_retry_without_speech_marks_only_an_empty_entry() {
+        let conn = setup_conn();
+        let latest = || {
+            HistoryManager::get_latest_entry_with_conn(&conn)
+                .unwrap()
+                .unwrap()
+        };
+
+        // Saved before the column existed, or failed.
+        insert_entry(&conn, 100, "", None);
+        assert!(!latest().no_speech);
+        assert!(HistoryManager::mark_no_speech_with_conn(&conn, latest().id).unwrap());
+        assert!(latest().no_speech);
+
+        insert_entry(&conn, 200, "kept", None);
+        assert!(!HistoryManager::mark_no_speech_with_conn(&conn, latest().id).unwrap());
+        assert!(!latest().no_speech);
+        assert_eq!(latest().transcription_text, "kept");
     }
 
     #[test]

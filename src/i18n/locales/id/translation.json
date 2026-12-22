@@ -752,6 +752,7 @@
       "cancelTranscription": "Batalkan transkripsi",
       "transcribing": "Mentranskripsikan...",
       "transcriptionFailed": "Transkripsi gagal. Anda dapat mentranskripsikan ulang menggunakan ikon coba lagi.",
+      "noSpeech": "Tidak ada ucapan yang dikenali. Anda dapat mentranskripsikan ulang menggunakan ikon coba lagi.",
       "notTranscribed": "Belum ditranskripsikan. Anda dapat mentranskripsikannya menggunakan ikon coba lagi.",
       "transcribeFile": "Transkripsikan File",
       "mediaFiles": "Audio dan video",

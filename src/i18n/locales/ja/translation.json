@@ -752,6 +752,7 @@
       "cancelTranscription": "文字起こしをキャンセル",
       "transcribing": "文字起こし中…",
       "transcriptionFailed": "文字起こしに失敗しました。リトライアイコンを使用して再文字起こしできます。",
+      "noSpeech": "音声を認識できませんでした。リトライアイコンを使用して再文字起こしできます。",
       "notTranscribed": "文字起こしされていません。リトライアイコンを使用して文字起こしできます。",
       "transcribeFile": "ファイルを文字起こし",
       "mediaFiles": "音声と動画",

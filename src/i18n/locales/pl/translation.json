@@ -752,6 +752,7 @@
       "cancelTranscription": "Anuluj transkrypcję",
       "transcribing": "Transkrybuję...",
       "transcriptionFailed": "Transkrypcja nie powiodła się. Możesz transkrybować ponownie za pomocą ikony ponowienia.",
+      "noSpeech": "Nie rozpoznano mowy. Możesz transkrybować ponownie za pomocą ikony ponowienia.",
       "notTranscribed": "Nie przetranskrybowano. Możesz to przetranskrybować za pomocą ikony ponowienia.",
       "transcribeFile": "Transkrybuj plik",
       "mediaFiles": "Audio i wideo",

@@ -752,6 +752,7 @@
       "cancelTranscription": "Transkription abbrechen",
       "transcribing": "Transkribiere...",
       "transcriptionFailed": "Transkription fehlgeschlagen. Du kannst über das Wiederholen-Symbol erneut transkribieren.",
+      "noSpeech": "Keine Sprache erkannt. Du kannst über das Wiederholen-Symbol erneut transkribieren.",
       "notTranscribed": "Nicht transkribiert. Du kannst es über das Wiederholen-Symbol transkribieren.",
       "transcribeFile": "Datei transkribieren",
       "mediaFiles": "Audio und Video",

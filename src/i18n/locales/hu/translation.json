@@ -752,6 +752,7 @@
       "cancelTranscription": "Átírás megszakítása",
       "transcribing": "Átírás...",
       "transcriptionFailed": "Az átírás sikertelen. Az újrapróbálás ikonnal átírhatod újra.",
+      "noSpeech": "Nem ismerhető fel beszéd. Az újrapróbálás ikonnal átírhatod újra.",
       "notTranscribed": "Nincs átírva. Az újrapróbálás ikonnal átírhatod.",
       "transcribeFile": "Fájl átírása",
       "mediaFiles": "Hang és videó",

@@ -752,6 +752,7 @@
       "cancelTranscription": "Annulla trascrizione",
       "transcribing": "Trascrizione in corso...",
       "transcriptionFailed": "Trascrizione fallita. Puoi ri-trascrivere usando l'icona di ripetizione.",
+      "noSpeech": "Nessun parlato riconosciuto. Puoi ri-trascrivere usando l'icona di ripetizione.",
       "notTranscribed": "Non trascritto. Puoi trascriverlo usando l'icona di ripetizione.",
       "transcribeFile": "Trascrivi file",
       "mediaFiles": "Audio e video",

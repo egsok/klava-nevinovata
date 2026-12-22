@@ -752,6 +752,7 @@
       "cancelTranscription": "取消轉錄",
       "transcribing": "轉錄中...",
       "transcriptionFailed": "轉錄失敗。您可以使用重試圖示重新轉錄。",
+      "noSpeech": "未辨識到語音。您可以使用重試圖示重新轉錄。",
       "notTranscribed": "尚未轉錄。您可以使用重試圖示進行轉錄。",
       "transcribeFile": "轉錄檔案",
       "mediaFiles": "音訊和影片",

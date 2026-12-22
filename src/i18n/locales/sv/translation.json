@@ -752,6 +752,7 @@
       "cancelTranscription": "Avbryt transkribering",
       "transcribing": "Transkriberar...",
       "transcriptionFailed": "Transkribering misslyckades. Du kan transkribera igen med hjälp av ikonen för nytt försök.",
+      "noSpeech": "Inget tal kändes igen. Du kan transkribera igen med hjälp av ikonen för nytt försök.",
       "notTranscribed": "Inte transkriberad. Du kan transkribera den med hjälp av ikonen för nytt försök.",
       "transcribeFile": "Transkribera fil",
       "mediaFiles": "Ljud och video",

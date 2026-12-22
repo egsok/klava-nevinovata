@@ -752,6 +752,7 @@
       "cancelTranscription": "Annuler la transcription",
       "transcribing": "Transcription en cours...",
       "transcriptionFailed": "La transcription a échoué. Vous pouvez re-transcrire en utilisant l'icône de réessai.",
+      "noSpeech": "Aucune parole reconnue. Vous pouvez re-transcrire en utilisant l'icône de réessai.",
       "notTranscribed": "Non transcrit. Vous pouvez le transcrire en utilisant l'icône de réessai.",
       "transcribeFile": "Transcrire un fichier",
       "mediaFiles": "Audio et vidéo",

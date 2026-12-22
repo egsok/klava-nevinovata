@@ -752,6 +752,7 @@
       "cancelTranscription": "Hủy phiên âm",
       "transcribing": "Đang phiên âm...",
       "transcriptionFailed": "Phiên âm thất bại. Bạn có thể phiên âm lại bằng biểu tượng thử lại.",
+      "noSpeech": "Không nhận dạng được giọng nói. Bạn có thể phiên âm lại bằng biểu tượng thử lại.",
       "notTranscribed": "Chưa phiên âm. Bạn có thể phiên âm bằng biểu tượng thử lại.",
       "transcribeFile": "Chép lời tệp",
       "mediaFiles": "Âm thanh và video",

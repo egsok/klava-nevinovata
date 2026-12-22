@@ -752,6 +752,7 @@
       "cancelTranscription": "Zrušit přepis",
       "transcribing": "Přepisuji...",
       "transcriptionFailed": "Přepis selhal. Můžete zkusit přepis znovu pomocí ikony opakování.",
+      "noSpeech": "Nebyla rozpoznána žádná řeč. Můžete zkusit přepis znovu pomocí ikony opakování.",
       "notTranscribed": "Nepřepsáno. Můžete to přepsat pomocí ikony opakování.",
       "transcribeFile": "Přepsat soubor",
       "mediaFiles": "Zvuk a video",
