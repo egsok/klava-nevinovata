@@ -53,6 +53,28 @@ pub(crate) fn isolated_paste_lease() -> Arc<PasteLease> {
     acquire_paste_lease(&Arc::new(AtomicU8::new(PASTE_IDLE)), Duration::ZERO).unwrap()
 }
 
+/// The paste lease if no paste or restore is running; never waits.
+#[cfg(target_os = "windows")]
+pub(crate) fn try_paste_lease() -> Option<Arc<PasteLease>> {
+    acquire_free_paste_lease(&PASTE_ACTIVE)
+}
+
+fn acquire_free_paste_lease(active: &Arc<AtomicU8>) -> Option<Arc<PasteLease>> {
+    active
+        .compare_exchange(
+            PASTE_IDLE,
+            PASTE_OUTPUT,
+            Ordering::Acquire,
+            Ordering::Relaxed,
+        )
+        .is_ok()
+        .then(|| {
+            Arc::new(PasteLease {
+                active: Arc::clone(active),
+            })
+        })
+}
+
 fn acquire_paste_lease(
     active: &Arc<AtomicU8>,
     timeout: Duration,
@@ -73,18 +95,8 @@ fn acquire_paste_lease_with_timeout(
         if waiting_since.elapsed() >= wait_timeout {
             return Err(CLIPBOARD_BUSY.to_string());
         }
-        if active
-            .compare_exchange(
-                PASTE_IDLE,
-                PASTE_OUTPUT,
-                Ordering::Acquire,
-                Ordering::Relaxed,
-            )
-            .is_ok()
-        {
-            return Ok(Arc::new(PasteLease {
-                active: Arc::clone(active),
-            }));
+        if let Some(lease) = acquire_free_paste_lease(active) {
+            return Ok(lease);
         }
         // Direct typing, scripts and the reliable-paste receipt window may
         // legitimately take seconds. Restoration has a separate shorter limit.

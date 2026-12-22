@@ -40,6 +40,8 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "windows")]
+pub(crate) mod warm_up;
+#[cfg(target_os = "windows")]
 mod windows;
 
 #[cfg(target_os = "macos")]

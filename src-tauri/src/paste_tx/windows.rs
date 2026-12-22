@@ -58,6 +58,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 /// A clipboard format that took at least this long to read gets named in the log.
 const SLOW_FORMAT: Duration = Duration::from_millis(20);
 
+#[cfg(test)]
+#[path = "isolated.rs"]
+pub(super) mod isolated;
+
 const CLASS_NAME: PCWSTR = w!("HandyPasteTxWindow");
 const TIMER_ID: usize = 1;
 const TIMER_INTERVAL_MS: u32 = 25;
@@ -197,7 +201,7 @@ impl SnapshotTiming {
 }
 
 /// A registered format's name, or the number of a predefined one.
-fn format_name(format: u32) -> String {
+pub(super) fn format_name(format: u32) -> String {
     let mut buffer = [0u16; 128];
     let len = unsafe { GetClipboardFormatNameW(format, &mut buffer) };
     if len > 0 {
@@ -380,7 +384,7 @@ unsafe fn settle_clipboard(shared: &WinTxShared) {
 }
 
 /// Restores the snapshotted clipboard contents. Safe to call from any thread.
-unsafe fn restore_snapshot(shared: &WinTxShared) {
+unsafe fn restore_snapshot<A>(shared: &WinTxShared<A>) {
     shared._transaction.begin_restore();
     if OpenClipboard(None).is_err() {
         warn!("[reliable-paste] could not open clipboard to restore");
@@ -417,7 +421,10 @@ unsafe fn restore_snapshot(shared: &WinTxShared) {
     info!("[reliable-paste] restored previous clipboard");
 }
 
-unsafe fn snapshot_clipboard(hwnd: HWND, shared: &WinTxShared) -> Result<SnapshotTiming, String> {
+unsafe fn snapshot_clipboard<A>(
+    hwnd: HWND,
+    shared: &WinTxShared<A>,
+) -> Result<SnapshotTiming, String> {
     let mut timing = SnapshotTiming::default();
     let opening = Instant::now();
     OpenClipboard(Some(hwnd)).map_err(|e| format!("OpenClipboard failed: {e}"))?;
