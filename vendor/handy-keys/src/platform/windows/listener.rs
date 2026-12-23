@@ -7,11 +7,11 @@ use std::thread::{self, JoinHandle};
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::Threading::{
-    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
-};
 use windows::Win32::System::RemoteDesktop::{
     WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+};
+use windows::Win32::System::Threading::{
+    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
@@ -31,7 +31,26 @@ use crate::error::Result;
 use crate::platform::state::{
     release_events, stale_modifiers, swallow_modifier_event, BlockingHotkeys, RECONCILABLE,
 };
+use crate::types::HookTrace;
 use crate::types::{Key, KeyEvent, Modifiers};
+use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::UI::WindowsAndMessaging::LLKHF_INJECTED;
+
+fn keyboard_trace(
+    kb: &KBDLLHOOKSTRUCT,
+    modifiers: Modifiers,
+    changed: Option<Modifiers>,
+) -> HookTrace {
+    HookTrace {
+        source: if changed.is_some() { "modifier" } else { "key" },
+        changed,
+        modifiers,
+        injected: Some(kb.flags.0 & LLKHF_INJECTED.0 != 0),
+        extra_info_present: kb.dwExtraInfo != 0,
+        event_ms: Some(kb.time),
+        hook_ms: unsafe { GetTickCount() },
+    }
+}
 
 use super::keycode::{is_altgr_phantom_ctrl, map_key, vk_to_modifier};
 
@@ -265,8 +284,17 @@ fn reconcile_modifiers(ctx: &mut HookContext) {
     // A swallowed modifier reads as up in the async key state while the
     // user still holds it; that is our own doing, not a missed release.
     let stale = stale_modifiers(ctx.current_modifiers, physical | ctx.swallowed_modifiers);
-    for event in release_events(ctx.current_modifiers, stale) {
+    for mut event in release_events(ctx.current_modifiers, stale) {
         ctx.current_modifiers = event.modifiers;
+        event.trace = Some(HookTrace {
+            source: "reconcile",
+            changed: event.changed_modifier,
+            modifiers: event.modifiers,
+            injected: None,
+            extra_info_present: false,
+            event_ms: None,
+            hook_ms: unsafe { GetTickCount() },
+        });
         let _ = ctx.event_sender.send(event);
     }
     let adopt = adoptable_modifiers(ctx.current_modifiers, physical, ctx.altgr_phantom_ctrl);
@@ -642,6 +670,11 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
                         key: None,
                         is_key_down,
                         changed_modifier: Some(modifier),
+                        trace: Some(keyboard_trace(
+                            kb_struct,
+                            ctx.current_modifiers,
+                            Some(modifier),
+                        )),
                     });
                 }
 
@@ -680,6 +713,7 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
                         key: Some(key),
                         is_key_down,
                         changed_modifier: None,
+                        trace: Some(keyboard_trace(kb_struct, ctx.current_modifiers, None)),
                     });
                 }
             }
@@ -792,6 +826,7 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
                     key: Some(key),
                     is_key_down: is_down,
                     changed_modifier: None,
+                    trace: None,
                 });
             }
         }
@@ -866,6 +901,17 @@ fn should_block_hotkey(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn injected_ctrl_up_is_distinct_from_an_unmarked_space_up() {
+        let mut kb = KBDLLHOOKSTRUCT::default();
+        let space = keyboard_trace(&kb, Modifiers::CTRL_LEFT, None);
+        assert_eq!((space.source, space.injected), ("key", Some(false)));
+        kb.flags = LLKHF_INJECTED;
+        let ctrl = keyboard_trace(&kb, Modifiers::empty(), Some(Modifiers::CTRL_LEFT));
+        assert_eq!((ctrl.source, ctrl.injected), ("modifier", Some(true)));
+        assert_eq!(ctrl.changed, Some(Modifiers::CTRL_LEFT));
+    }
     use std::time::{Duration, Instant};
     use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
 

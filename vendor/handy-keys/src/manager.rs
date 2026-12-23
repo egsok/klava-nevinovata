@@ -7,6 +7,8 @@ use std::thread::{self, JoinHandle};
 
 use crate::error::{Error, Result};
 use crate::listener::{BlockingHotkeys, KeyboardListener};
+#[cfg(windows)]
+use crate::near_miss::{NearMiss, NearMissDetector};
 use crate::types::{Hotkey, HotkeyEvent, HotkeyId, HotkeyState, KeyEvent};
 
 /// Internal state shared between the manager and the processing thread
@@ -48,6 +50,8 @@ impl ManagerState {
                 results.push(HotkeyEvent {
                     id,
                     state: HotkeyState::Pressed,
+                    #[cfg(windows)]
+                    trace: event.trace,
                 });
             }
         } else {
@@ -73,6 +77,8 @@ impl ManagerState {
                 results.push(HotkeyEvent {
                     id,
                     state: HotkeyState::Released,
+                    #[cfg(windows)]
+                    trace: event.trace,
                 });
             }
         }
@@ -92,6 +98,8 @@ impl ManagerState {
 pub struct HotkeyManager {
     state: Arc<Mutex<ManagerState>>,
     event_receiver: Receiver<HotkeyEvent>,
+    #[cfg(windows)]
+    near_miss_receiver: Receiver<NearMiss>,
     _thread_handle: Option<JoinHandle<()>>,
     running: Arc<std::sync::atomic::AtomicBool>,
     /// Shared set of hotkeys to block
@@ -106,6 +114,8 @@ impl HotkeyManager {
         let listener = KeyboardListener::new()?;
 
         let (tx, rx) = mpsc::channel();
+        #[cfg(windows)]
+        let (near_miss_tx, near_miss_receiver) = mpsc::channel();
         let state = Arc::new(Mutex::new(ManagerState::new()));
         let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
 
@@ -113,12 +123,21 @@ impl HotkeyManager {
         let thread_running = Arc::clone(&running);
 
         let handle = thread::spawn(move || {
-            Self::event_loop(listener, thread_state, tx, thread_running);
+            Self::event_loop(
+                listener,
+                thread_state,
+                tx,
+                #[cfg(windows)]
+                near_miss_tx,
+                thread_running,
+            );
         });
 
         Ok(Self {
             state,
             event_receiver: rx,
+            #[cfg(windows)]
+            near_miss_receiver,
             _thread_handle: Some(handle),
             running,
             blocking_hotkeys: None,
@@ -137,6 +156,8 @@ impl HotkeyManager {
         let listener = KeyboardListener::new_with_blocking(blocking_hotkeys.clone())?;
 
         let (tx, rx) = mpsc::channel();
+        #[cfg(windows)]
+        let (near_miss_tx, near_miss_receiver) = mpsc::channel();
         let state = Arc::new(Mutex::new(ManagerState::new()));
         let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
 
@@ -144,12 +165,21 @@ impl HotkeyManager {
         let thread_running = Arc::clone(&running);
 
         let handle = thread::spawn(move || {
-            Self::event_loop(listener, thread_state, tx, thread_running);
+            Self::event_loop(
+                listener,
+                thread_state,
+                tx,
+                #[cfg(windows)]
+                near_miss_tx,
+                thread_running,
+            );
         });
 
         Ok(Self {
             state,
             event_receiver: rx,
+            #[cfg(windows)]
+            near_miss_receiver,
             _thread_handle: Some(handle),
             running,
             blocking_hotkeys: Some(blocking_hotkeys),
@@ -161,9 +191,12 @@ impl HotkeyManager {
         listener: KeyboardListener,
         state: Arc<Mutex<ManagerState>>,
         sender: Sender<HotkeyEvent>,
+        #[cfg(windows)] near_misses: Sender<NearMiss>,
         running: Arc<std::sync::atomic::AtomicBool>,
     ) {
         const RECV_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(100);
+        #[cfg(windows)]
+        let mut detector = NearMissDetector::default();
 
         while running.load(std::sync::atomic::Ordering::SeqCst) {
             // Block until we receive an event or timeout (to check running flag)
@@ -171,6 +204,12 @@ impl HotkeyManager {
                 Ok(key_event) => {
                     if let Ok(mut state) = state.lock() {
                         let hotkey_events = state.process_event(&key_event);
+                        #[cfg(windows)]
+                        if let Some(near_miss) =
+                            detector.observe(&key_event, !state.pressed_hotkeys.is_empty())
+                        {
+                            let _ = near_misses.send(near_miss);
+                        }
                         for event in hotkey_events {
                             if sender.send(event).is_err() {
                                 // Receiver dropped, exit
@@ -271,6 +310,12 @@ impl HotkeyManager {
         }
     }
 
+    /// Diagnostic: the next Ctrl+Space attempt that matched no hotkey.
+    #[cfg(windows)]
+    pub fn try_recv_near_miss(&self) -> Option<NearMiss> {
+        self.near_miss_receiver.try_recv().ok()
+    }
+
     /// Get the number of currently registered hotkeys
     pub fn hotkey_count(&self) -> usize {
         let state = if let Ok(s) = self.state.lock() {
@@ -304,6 +349,8 @@ mod tests {
             key,
             is_key_down,
             changed_modifier: None,
+            #[cfg(windows)]
+            trace: None,
         }
     }
 
@@ -317,11 +364,50 @@ mod tests {
             key: None,
             is_key_down,
             changed_modifier: Some(changed),
+            #[cfg(windows)]
+            trace: None,
         }
     }
 
     mod manager_state {
         use super::*;
+
+        #[cfg(windows)]
+        #[test]
+        fn ctrl_space_release_keeps_its_own_origin_after_autorepeat() {
+            use crate::types::HookTrace;
+            let mut state = ManagerState::new();
+            let ctrl = Modifiers::CTRL_LEFT;
+            state
+                .hotkeys
+                .insert(HotkeyId(0), Hotkey::new(ctrl, Key::Space).unwrap());
+            let down = make_key_event(ctrl, Some(Key::Space), true);
+            for source in ["key", "modifier", "reconcile"] {
+                assert_eq!(state.process_event(&down)[0].state, HotkeyState::Pressed);
+                assert!(state.process_event(&down).is_empty());
+                let mut up = if source == "key" {
+                    make_key_event(ctrl, Some(Key::Space), false)
+                } else {
+                    make_modifier_event(Modifiers::empty(), false, ctrl)
+                };
+                up.trace = Some(HookTrace {
+                    source,
+                    changed: up.changed_modifier,
+                    modifiers: up.modifiers,
+                    injected: (source != "reconcile").then_some(source == "modifier"),
+                    extra_info_present: false,
+                    event_ms: None,
+                    hook_ms: 25,
+                });
+                let result = state.process_event(&up);
+                assert_eq!(result.len(), 1);
+                assert_eq!(result[0].state, HotkeyState::Released);
+                let trace = result[0].trace.unwrap();
+                assert_eq!(trace.source, source);
+                assert_eq!(trace.injected, up.trace.unwrap().injected);
+                assert!(state.process_event(&up).is_empty());
+            }
+        }
 
         #[test]
         fn register_and_lookup_hotkey() {

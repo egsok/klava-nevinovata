@@ -137,12 +137,16 @@
 mod error;
 mod listener;
 mod manager;
+#[cfg(windows)]
+mod near_miss;
 mod platform;
 mod types;
 
 pub use error::{Error, Result};
 pub use listener::{BlockingHotkeys, KeyboardListener};
 pub use manager::HotkeyManager;
+#[cfg(windows)]
+pub use near_miss::NearMiss;
 pub use types::{Hotkey, HotkeyEvent, HotkeyId, HotkeyState, Key, KeyEvent, Modifiers};
 
 #[cfg(target_os = "macos")]

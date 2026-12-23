@@ -11,6 +11,8 @@
 
 mod handler;
 pub mod handy_keys;
+#[cfg(windows)]
+mod hotkey_witness;
 pub mod tauri_impl;
 
 use log::{debug, error, info, warn};

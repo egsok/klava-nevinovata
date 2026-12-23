@@ -143,6 +143,16 @@ pub fn foreground_window_is_elevated() -> bool {
     }
 }
 
+/// [`foreground_window_is_elevated`] without its log line, for polling.
+#[cfg(target_os = "windows")]
+pub(crate) fn foreground_is_elevated_quiet() -> bool {
+    use windows::Win32::System::Threading::GetCurrentProcess;
+
+    // SAFETY: the pseudo-handle from GetCurrentProcess is always valid.
+    let ours = unsafe { process_integrity_level(GetCurrentProcess()) }.ok();
+    integrity_blocks_input(foreground_integrity(), ours)
+}
+
 #[cfg(target_os = "windows")]
 fn foreground_integrity() -> ForegroundIntegrity {
     use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED};

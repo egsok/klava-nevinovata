@@ -262,6 +262,31 @@ pub enum HotkeyState {
 pub struct HotkeyEvent {
     pub id: HotkeyId,
     pub state: HotkeyState,
+    #[cfg(windows)]
+    #[serde(skip)]
+    pub trace: Option<HookTrace>,
+}
+
+/// Travels with the matched event. No logging or formatting inside the hook.
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy)]
+pub struct HookTrace {
+    pub source: &'static str,
+    pub changed: Option<Modifiers>,
+    pub modifiers: Modifiers,
+    pub injected: Option<bool>,
+    pub extra_info_present: bool,
+    pub event_ms: Option<u32>,
+    pub hook_ms: u32,
+}
+
+#[cfg(windows)]
+impl HookTrace {
+    pub fn queue_ms(self) -> u32 {
+        // Both clocks wrap every 49.7 days.
+        unsafe { windows::Win32::System::SystemInformation::GetTickCount() }
+            .wrapping_sub(self.hook_ms)
+    }
 }
 
 /// Event emitted during key recording
@@ -273,6 +298,9 @@ pub struct KeyEvent {
     /// For modifier-only events (FlagsChanged), indicates which modifier changed.
     /// `None` for regular key events.
     pub changed_modifier: Option<Modifiers>,
+    #[cfg(windows)]
+    #[serde(skip)]
+    pub(crate) trace: Option<HookTrace>,
 }
 
 impl KeyEvent {

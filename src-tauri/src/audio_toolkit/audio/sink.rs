@@ -92,6 +92,9 @@ pub struct CaptureSink {
     ready: Option<mpsc::Sender<()>>,
     samples: Vec<f32>,
     heard_sound: bool,
+    input_count: usize,
+    input_peak: f32,
+    input_energy: f64,
 }
 
 /// Spectrum window at 16 kHz: 32 ms, near the overlay's ~30 Hz refresh.
@@ -128,6 +131,9 @@ impl CaptureSink {
             ready: Some(ready),
             samples: Vec::new(),
             heard_sound: false,
+            input_count: 0,
+            input_peak: 0.0,
+            input_energy: 0.0,
         }
     }
 
@@ -139,6 +145,16 @@ impl CaptureSink {
     /// Hands back the recording and the detector. Logs what VAD still held
     /// back when the recording stopped.
     pub fn finish(self) -> CapturedAudio {
+        if self.input_count > 0 {
+            log::debug!(
+                "dictation_input pre_vad_samples={} peak={:.7} rms={:.7} post_vad_samples={} heard_sound={}",
+                self.input_count,
+                self.input_peak,
+                (self.input_energy / self.input_count as f64).sqrt(),
+                self.samples.len(),
+                self.heard_sound
+            );
+        }
         // Diagnostic for audio still withheld when capture stopped; it is not
         // conclusive in either direction.
         if self.policy != VadPolicy::Disabled {
@@ -180,6 +196,13 @@ impl Sink for CaptureSink {
 
         // Mono by construction: the recorder mixes down or picks one channel.
         let real = &chunk.samples[..chunk.valid_frames];
+        if log::log_enabled!(log::Level::Debug) {
+            self.input_count += real.len();
+            for &sample in real {
+                self.input_peak = self.input_peak.max(sample.abs());
+                self.input_energy += f64::from(sample) * f64::from(sample);
+            }
+        }
         if let Some(levels) = self.visualizer.feed(real) {
             (self.on_levels)(levels);
         }

@@ -154,6 +154,8 @@ impl HandyKeysState {
         info!("handy-keys manager thread started (generation {generation})");
         let hotkey_init_start = std::time::Instant::now();
         let mut first_event_logged = false;
+        #[cfg(windows)]
+        let mut witness = super::hotkey_witness::HotkeyWitness::default();
 
         // Maps binding IDs to HotkeyIds and hotkey strings
         let mut binding_to_hotkey: HashMap<String, HotkeyId> = HashMap::new();
@@ -198,8 +200,37 @@ impl HandyKeysState {
                         binding_id, hotkey_string, event.state
                     );
                     let is_pressed = event.state == HotkeyState::Pressed;
+                    #[cfg(windows)]
+                    if binding_id == "transcribe" && log::log_enabled!(log::Level::Debug) {
+                        if is_pressed {
+                            witness.hook_saw_press();
+                        }
+                        if let Some(t) = event.trace {
+                            let lag = t.event_ms.map(|ms| t.hook_ms.wrapping_sub(ms) as i32);
+                            debug!(
+                                "dictation_key state={:?} source={} changed={:?} modifiers={:?} injected={:?} extra_info_present={} event_ms={:?} input_lag_ms={:?} hook_to_manager_ms={}",
+                                event.state, t.source, t.changed, t.modifiers, t.injected,
+                                t.extra_info_present, t.event_ms, lag, t.queue_ms()
+                            );
+                            let sent = std::time::Instant::now();
+                            let _ = app.run_on_main_thread(move || {
+                                debug!(
+                                    "dictation_ui pressed={is_pressed} dispatch_ms={}",
+                                    sent.elapsed().as_millis()
+                                );
+                            });
+                        }
+                    }
                     handle_shortcut_event(&app, binding_id, hotkey_string, is_pressed);
                 }
+            }
+
+            #[cfg(windows)]
+            {
+                while let Some(near_miss) = manager.try_recv_near_miss() {
+                    debug!("hotkey_near_miss {near_miss:?}");
+                }
+                witness.poll();
             }
 
             // Check for commands (non-blocking with timeout)

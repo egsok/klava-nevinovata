@@ -526,6 +526,18 @@ impl CoordinatorState {
             // No hold bookkeeping means we cannot tell a tap from a hold;
             // stopping is the safe reading (it is what push-to-talk always did).
             .unwrap_or(Duration::MAX);
+        #[cfg(windows)]
+        if hotkey_string == "ctrl_left+space" && log::log_enabled!(log::Level::Debug) {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LCONTROL};
+            // Space is swallowed by our hook. Only sample Ctrl, after the existing grace period.
+            let ctrl_down = unsafe { GetAsyncKeyState(VK_LCONTROL.0 as i32) } < 0;
+            debug!(
+                "dictation_hold held_ms={:?} threshold_ms={} release_age_ms={} async_lctrl_down={ctrl_down}",
+                (held != Duration::MAX).then(|| held.as_millis()),
+                threshold.as_millis(),
+                released_at.elapsed().as_millis()
+            );
+        }
         if held >= threshold {
             return Some(self.begin_processing(binding_id, hotkey_string));
         }
@@ -555,8 +567,9 @@ impl CoordinatorState {
         self.hold = None;
         let pending = self.pending_press.take()?;
         debug!(
-            "Pipeline drained; starting remembered press for '{}'",
-            pending.binding_id
+            "Pipeline drained; starting remembered press for '{}' wait_ms={}",
+            pending.binding_id,
+            pending.pressed_at.elapsed().as_millis()
         );
         Some(self.begin_recording(
             pending.binding_id,
@@ -682,8 +695,8 @@ impl TranscriptionCoordinator {
                             unreachable!("keyboard input resolved above")
                         }
                         Command::Input(input, occurred_at) => {
-                            debug!("coordinator: input(binding={}, pressed={}, mode={:?}) | stage={:?}",
-                                input.binding_id, input.is_pressed, input.mode, state.stage);
+                            debug!("coordinator: input(binding={}, pressed={}, mode={:?}) | stage={:?} queue_ms={}",
+                                input.binding_id, input.is_pressed, input.mode, state.stage, occurred_at.elapsed().as_millis());
                             for effect in state
                                 .on_queued_input(input, occurred_at, Instant::now())
                                 .into_iter()
