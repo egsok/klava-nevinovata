@@ -54,6 +54,16 @@ use windows as platform;
 /// several times per paste (e.g. Chromium probe-then-read).
 pub(crate) const QUIET_PERIOD: Duration = Duration::from_millis(200);
 
+/// Least time between the paste chord and putting a picture back.
+///
+/// On Windows only the first read is reported: the text is rendered by then,
+/// and later reads don't ask us. That first reader may be a clipboard listener
+/// rather than the target, and a target that gets to the paste after the
+/// restore inserts the user's old picture instead of the transcript. A manual
+/// Ctrl+V within this time repeats the transcript, so it stays below the
+/// second or so people take to paste a screenshot after dictating.
+pub(crate) const PICTURE_HOLD: Duration = Duration::from_millis(750);
+
 /// Upper bound on how long the transcript may occupy the clipboard before we
 /// restore regardless of receipts. Long enough that a realistically loaded
 /// target always gets to read first; short enough that a lost keystroke does
@@ -88,6 +98,8 @@ pub(crate) struct TxState {
     pub auto_submit_sent: bool,
     /// First post-injection receipt has been logged.
     pub logged_receipt: bool,
+    /// A picture goes back on the clipboard afterwards; see [`PICTURE_HOLD`].
+    pub restores_picture: bool,
 }
 
 impl TxState {
@@ -101,6 +113,7 @@ impl TxState {
             cancelled: false,
             auto_submit_sent: false,
             logged_receipt: false,
+            restores_picture: false,
         }
     }
 
@@ -143,7 +156,11 @@ pub(crate) fn evaluate(state: &TxState, now: Instant) -> WaitDecision {
         return WaitDecision::Finish;
     }
     if let Some(last) = state.last_receipt_after_injection() {
-        if now.duration_since(last) >= QUIET_PERIOD {
+        let held = !state.restores_picture
+            || state
+                .injected_at
+                .is_some_and(|at| now.duration_since(at) >= PICTURE_HOLD);
+        if held && now.duration_since(last) >= QUIET_PERIOD {
             return WaitDecision::Finish;
         }
     }
@@ -253,6 +270,34 @@ mod tests {
             evaluate(&s, Instant::now()),
             WaitDecision::KeepWaiting
         ));
+    }
+
+    #[test]
+    fn an_early_read_does_not_bring_a_picture_back_before_a_slow_target_pastes() {
+        let injected = Instant::now();
+        let ms = |ms| injected + Duration::from_millis(ms);
+        let mut s = TxState::new();
+        s.published_at = injected;
+        s.injected_at = Some(injected);
+        // A clipboard listener reads at once; the target isn't there yet.
+        s.receipts.push(ms(5));
+
+        // Plain text goes back as before.
+        assert!(matches!(evaluate(&s, ms(205)), WaitDecision::Finish));
+
+        s.restores_picture = true;
+        assert!(matches!(evaluate(&s, ms(205)), WaitDecision::KeepWaiting));
+        assert!(matches!(evaluate(&s, ms(749)), WaitDecision::KeepWaiting));
+        assert!(matches!(evaluate(&s, ms(750)), WaitDecision::Finish));
+
+        // A late first read still gets its whole quiet period.
+        s.receipts = vec![ms(700)];
+        assert!(matches!(evaluate(&s, ms(899)), WaitDecision::KeepWaiting));
+        assert!(matches!(evaluate(&s, ms(900)), WaitDecision::Finish));
+
+        // The hold never delays the ways out that don't depend on a read.
+        s.ownership_lost = true;
+        assert!(matches!(evaluate(&s, ms(701)), WaitDecision::Finish));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Test support: a private window station with its own clipboard, and an app in
 //! it that promises clipboard formats and is slow to produce them.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
@@ -152,12 +152,49 @@ impl Station {
             let hwnd = message_window(PLAIN_CLASS);
             let shared = shared();
             snapshot_clipboard(hwnd, &shared).unwrap();
-            publish(hwnd).unwrap();
-            restore_snapshot(&shared);
+            publish_as(hwnd, &shared);
+            assert_eq!(restore_snapshot(&shared), Settle::Done);
             let _ = DestroyWindow(hwnd);
         }
         self.snapshot().0
     }
+
+    /// Publishes, lets `meanwhile` run, then restores the way the app does.
+    fn paste_then<T>(&self, meanwhile: impl FnOnce() -> T) -> (T, Settle, usize) {
+        unsafe {
+            let hwnd = message_window(PLAIN_CLASS);
+            let shared = shared();
+            snapshot_clipboard(hwnd, &shared).unwrap();
+            publish_as(hwnd, &shared);
+            let kept = meanwhile();
+            let mut attempts = 0;
+            let outcome = retry_while_busy(|| {
+                attempts += 1;
+                restore_snapshot(&shared)
+            });
+            let _ = DestroyWindow(hwnd);
+            (kept, outcome, attempts)
+        }
+    }
+
+    /// Another app has the clipboard open for `held`, without a window, as
+    /// Chromium does.
+    fn hold_open(&self, held: Duration) -> JoinHandle<()> {
+        let (ready, opened) = mpsc::channel();
+        let thread = self.spawn(move || unsafe {
+            OpenClipboard(None).unwrap();
+            ready.send(()).unwrap();
+            thread::sleep(held);
+            CloseClipboard().unwrap();
+        });
+        opened.recv().unwrap();
+        thread
+    }
+}
+
+unsafe fn publish_as(hwnd: HWND, shared: &WinTxShared<()>) {
+    shared.window.store(hwnd.0 as isize, Ordering::Relaxed);
+    *shared.sequence.lock().unwrap() = publish(hwnd).unwrap();
 }
 
 fn shared() -> WinTxShared<()> {
@@ -168,6 +205,9 @@ fn shared() -> WinTxShared<()> {
         snapshot: Mutex::new(Vec::new()),
         saved_bitmap: Mutex::new(None),
         sequence: Mutex::new(0),
+        window: AtomicIsize::new(0),
+        settling_since: Mutex::new(None),
+        settled: AtomicBool::new(false),
         app_handle: (),
         auto_submit: false,
         auto_submit_key: AutoSubmitKey::Enter,
@@ -307,4 +347,42 @@ unsafe extern "system" fn slow_app_proc(
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
+}
+
+/// Moves the whole process to a private window station, so the user's clipboard
+/// is never touched. Run it alone with `--ignored --exact`.
+#[test]
+#[ignore = "moves the test process to a private window station"]
+fn the_old_clipboard_survives_a_busy_moment_and_a_newer_copy_wins() {
+    let station = Station::enter();
+    let app = station.copy_picture(&["image/png"], Duration::ZERO);
+    let before = station.snapshot().0;
+    drop(app);
+    assert!(before.iter().any(|clip| clip.is_rendered("image/png")));
+
+    // Busy at first: a single attempt would lose the picture.
+    let (holder, outcome, attempts) =
+        station.paste_then(|| station.hold_open(Duration::from_millis(120)));
+    holder.join().unwrap();
+    println!("restored after {attempts} attempts");
+    assert_eq!(outcome, Settle::Done);
+    assert!(attempts > 1);
+    assert_eq!(station.snapshot().0, before);
+
+    // The user copies something while the transcript is on the clipboard.
+    let (newer, outcome, _) =
+        station.paste_then(|| station.copy_picture(&["image/webp"], Duration::ZERO));
+    assert_eq!(outcome, Settle::Foreign);
+    let after = station.snapshot().0;
+    assert!(after.iter().any(|clip| clip.is_rendered("image/webp")));
+    assert!(!after.iter().any(|clip| clip.name == "image/png"));
+    drop(newer);
+
+    // Busy for longer than we try: we give up without touching anything.
+    let started = Instant::now();
+    let (holder, outcome, _) =
+        station.paste_then(|| station.hold_open(RESTORE_BUDGET + Duration::from_millis(300)));
+    assert_eq!(outcome, Settle::Busy);
+    assert!(started.elapsed() < RESTORE_BUDGET + Duration::from_millis(250));
+    holder.join().unwrap();
 }

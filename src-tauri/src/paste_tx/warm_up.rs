@@ -17,8 +17,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use log::debug;
+use windows::core::w;
+use windows::Win32::Foundation::HWND;
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner, OpenClipboard,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
 };
 
 use super::windows::format_name;
@@ -42,6 +47,8 @@ enum End {
     PasteRunning,
     /// Another app kept the clipboard open.
     ClipboardBusy,
+    /// Could not create a window to open the clipboard for.
+    NoWindow,
 }
 
 /// Call once the recording has started. Returns at once.
@@ -73,6 +80,34 @@ pub(crate) fn start(settings: &AppSettings) {
 /// Requests the promised picture formats one by one. `lease` returns `None`
 /// while a paste is running.
 fn warm_up<L>(lease: impl Fn() -> Option<L>) -> (usize, End) {
+    // Opening the clipboard for no window would take it away from another app
+    // that did the same and is still using it.
+    // SAFETY: a system class; the window is destroyed on this thread.
+    let window = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("STATIC"),
+            w!("HandyClipboardWarmUp"),
+            WINDOW_STYLE::default(),
+            0,
+            0,
+            0,
+            0,
+            Some(HWND_MESSAGE),
+            None,
+            None,
+            None,
+        )
+    };
+    let Ok(window) = window else {
+        return (0, End::NoWindow);
+    };
+    let result = request_pictures(window, lease);
+    let _ = unsafe { DestroyWindow(window) };
+    result
+}
+
+fn request_pictures<L>(window: HWND, lease: impl Fn() -> Option<L>) -> (usize, End) {
     // SAFETY: plain clipboard queries; every successful open is closed below.
     let Ok(owner) = (unsafe { GetClipboardOwner() }) else {
         return (0, End::NoOwner);
@@ -83,7 +118,7 @@ fn warm_up<L>(lease: impl Fn() -> Option<L>) -> (usize, End) {
         let Some(held) = lease() else {
             return (requested.len(), End::PasteRunning);
         };
-        if unsafe { OpenClipboard(None) }.is_err() {
+        if unsafe { OpenClipboard(Some(window)) }.is_err() {
             drop(held);
             failed_opens += 1;
             if failed_opens == OPEN_ATTEMPTS {

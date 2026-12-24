@@ -235,6 +235,16 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(tray::TrayState::new());
     app_handle.manage(TranscriptionJobManager::new(app_handle));
 
+    // Loading the voice detector for the first dictation delays opening the
+    // microphone, and what is said meanwhile is lost.
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        match recording_manager.preload_vad() {
+            Ok(()) => log::debug!("Voice detector ready {:?} after startup", started.elapsed()),
+            Err(e) => log::debug!("Voice detector pre-load failed: {e}"),
+        }
+    });
+
     // Note: Shortcuts are NOT initialized here.
     // The frontend is responsible for calling the `initialize_shortcuts` command
     // after permissions are confirmed (on macOS) or after onboarding completes.
