@@ -112,6 +112,7 @@ bun run tauri build
 - [plan-tango](https://github.com/egsok/plan-tango) — Claude ↔ Codex ревью-цикл для планов.
 - [press-1](https://github.com/egsok/press-1) — отвечать на permission-промпты Claude Code одной клавишей из любого окна.
 - [napotom](https://github.com/egsok/napotom) — десктопный загрузчик видео и дружелюбная оболочка над yt-dlp.
+- [limitik](https://github.com/egsok/limitik) — лимиты Claude, Codex, Gemini и других нейросетей в панели задач Windows.
 
 ## Лицензия
 

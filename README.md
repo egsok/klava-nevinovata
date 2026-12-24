@@ -139,6 +139,7 @@ Other open experiments:
 - [plan-tango](https://github.com/egsok/plan-tango) — a Claude ↔ Codex review loop for plans.
 - [press-1](https://github.com/egsok/press-1) — answer Claude Code permission prompts with one keypress from any window.
 - [napotom](https://github.com/egsok/napotom) — a desktop video downloader and friendly GUI for yt-dlp.
+- [limitik](https://github.com/egsok/limitik) — AI limits for Claude, Codex, Gemini and more in the Windows taskbar.
 
 ## License
 
