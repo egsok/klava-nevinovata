@@ -1044,7 +1044,11 @@ pub fn run(cli_args: CliArgs) {
                 tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("/".into()))
                     .title(APP_NAME)
                     .inner_size(utils::MAIN_WINDOW_SIZE.0, utils::MAIN_WINDOW_SIZE.1)
-                    .min_inner_size(utils::MAIN_WINDOW_SIZE.0, utils::MAIN_WINDOW_SIZE.1)
+                    .min_inner_size(utils::MAIN_WINDOW_MIN_SIZE.0, utils::MAIN_WINDOW_MIN_SIZE.1)
+                    // Scaled laptop screens can be shorter than the opening size.
+                    // Centered, because the default position may push the bottom off-screen.
+                    .prevent_overflow()
+                    .center()
                     .resizable(true)
                     .maximizable(true)
                     .visible(false);
@@ -1066,9 +1070,20 @@ pub fn run(cli_args: CliArgs) {
             {
                 let bar = utils::measure_title_bar(&main_window);
                 if bar > 0.0 {
+                    let (min_width, min_height) = utils::MAIN_WINDOW_MIN_SIZE;
+                    let min_size = tauri::LogicalSize::new(min_width, min_height + bar);
+                    let _ = main_window.set_min_size(Some(min_size));
+
                     let (width, height) = utils::MAIN_WINDOW_SIZE;
-                    let size = tauri::LogicalSize::new(width, height + bar);
-                    let _ = main_window.set_min_size(Some(size));
+                    let mut size = tauri::LogicalSize::new(width, height + bar);
+                    if let Ok(Some(monitor)) = main_window.primary_monitor() {
+                        let area = monitor
+                            .work_area()
+                            .size
+                            .to_logical::<f64>(monitor.scale_factor());
+                        size.width = size.width.min(area.width).max(min_size.width);
+                        size.height = size.height.min(area.height).max(min_size.height);
+                    }
                     let _ = main_window.set_size(size);
                     let _ = main_window.center();
                 }
