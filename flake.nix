@@ -179,7 +179,7 @@
             meta = {
               description = "A free, open source, and extensible speech-to-text application that works completely offline";
               homepage = "https://github.com/egsok/klava-nevinovata";
-              license = lib.licenses.mit;
+              license = lib.licenses.gpl3Plus;
               mainProgram = "handy";
               platforms = supportedSystems;
             };

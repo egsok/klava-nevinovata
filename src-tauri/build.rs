@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Includes MIT-licensed code from Handy. Additional permission under GNU GPL
+// version 3 section 7 for the Microsoft Visual C++ runtime: see NOTICE.
+
 fn main() {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     build_apple_intelligence_bridge();
