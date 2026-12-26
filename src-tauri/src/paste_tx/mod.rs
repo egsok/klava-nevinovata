@@ -60,9 +60,10 @@ pub(crate) const QUIET_PERIOD: Duration = Duration::from_millis(200);
 /// and later reads don't ask us. That first reader may be a clipboard listener
 /// rather than the target, and a target that gets to the paste after the
 /// restore inserts the user's old picture instead of the transcript. A manual
-/// Ctrl+V within this time repeats the transcript, so it stays below the
-/// second or so people take to paste a screenshot after dictating.
-pub(crate) const PICTURE_HOLD: Duration = Duration::from_millis(750);
+/// paste within this time repeats the transcript instead of inserting the
+/// picture: at 750ms that was noticeable in daily use. A compromise between
+/// the two, not a measured limit.
+pub(crate) const PICTURE_HOLD: Duration = Duration::from_millis(400);
 
 /// Upper bound on how long the transcript may occupy the clipboard before we
 /// restore regardless of receipts. Long enough that a realistically loaded
@@ -287,8 +288,8 @@ mod tests {
 
         s.restores_picture = true;
         assert!(matches!(evaluate(&s, ms(205)), WaitDecision::KeepWaiting));
-        assert!(matches!(evaluate(&s, ms(749)), WaitDecision::KeepWaiting));
-        assert!(matches!(evaluate(&s, ms(750)), WaitDecision::Finish));
+        assert!(matches!(evaluate(&s, ms(399)), WaitDecision::KeepWaiting));
+        assert!(matches!(evaluate(&s, ms(400)), WaitDecision::Finish));
 
         // A late first read still gets its whole quiet period.
         s.receipts = vec![ms(700)];
