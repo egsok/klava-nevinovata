@@ -39,7 +39,7 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
-  # The patched matrix queues and the thread QoS exist only in MSVC builds.
+  # The F32 matrix queue and the thread QoS exist only in MSVC builds.
   engine-tests:
     runs-on: windows-latest
     steps:
@@ -53,5 +53,5 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build $build --config Release --parallel
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ctest --test-dir $build -C Release --output-on-failure
+          ctest --test-dir $build -C Release --output-on-failure --no-tests=error
           exit $LASTEXITCODE

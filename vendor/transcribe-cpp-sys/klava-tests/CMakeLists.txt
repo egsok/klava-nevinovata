@@ -11,16 +11,19 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# The patched queues exist only in the AVX2 build of ggml-cpu.
+# The patched queues exist only in the AVX2 build of ggml-cpu with llamafile.
+# The engine's own CMakeLists turns llamafile on; this project bypasses it.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_LLAMAFILE ON CACHE BOOL "" FORCE)
 set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 foreach(feature SSE42 AVX AVX2 BMI2 FMA F16C)
     set(GGML_${feature} ON CACHE BOOL "" FORCE)
 endforeach()
 add_subdirectory(../ggml ggml)
+target_compile_definitions(ggml-cpu PRIVATE KLAVA_COUNT_QUEUES)
 
 enable_testing()
 
@@ -33,3 +36,5 @@ target_include_directories(caller_qos PRIVATE ../src ../include)
 find_package(Threads REQUIRED)
 target_link_libraries(caller_qos PRIVATE Threads::Threads)
 add_test(NAME caller_qos COMMAND caller_qos)
+
+set_tests_properties(graph_queue caller_qos PROPERTIES TIMEOUT 300)

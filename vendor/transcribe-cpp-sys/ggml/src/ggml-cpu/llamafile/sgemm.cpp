@@ -57,6 +57,18 @@
 #include <array>
 #include <type_traits>
 
+// Set only by klava-tests, to prove that a test really reached the shared queues.
+#ifdef KLAVA_COUNT_QUEUES
+#include <atomic>
+static std::atomic<int> klava_queue_entries[2];
+extern "C" int klava_take_queue_entries(int f32) {
+    return klava_queue_entries[f32].exchange(0);
+}
+#define KLAVA_QUEUE_ENTERED(f32) klava_queue_entries[f32].fetch_add(1)
+#else
+#define KLAVA_QUEUE_ENTERED(f32) ((void) 0)
+#endif
+
 #ifdef _MSC_VER
 #define NOINLINE __declspec(noinline)
 #else
@@ -724,6 +736,7 @@ class tinyBLAS {
             // Flatten (slice, job) once per node. Keep enough chunks for uneven worker speeds.
             const int64_t total = slices * nb_job;
             const int64_t batch = MAX(1, MIN(8, total / (8LL * params->nth)));
+            KLAVA_QUEUE_ENTERED(1);
             int64_t part = params->ith;
             while (part * batch < total) {
                 const int64_t end = MIN((part + 1) * batch, total);
@@ -2092,6 +2105,7 @@ class tinyBLAS_Q0_AVX {
                              (tiles - 1) / batch >= nth && (tiles - 1) / batch < INT32_MAX - nth;
         const int64_t duty = dynamic ? batch : (tiles + nth - 1) / nth;
         if (duty == 0) return;
+        if (dynamic) KLAVA_QUEUE_ENTERED(0);
         int64_t part = ith;
         while (part <= (tiles - 1) / duty) {
             const int64_t start = part * duty;

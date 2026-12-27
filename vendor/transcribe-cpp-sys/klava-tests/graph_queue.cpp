@@ -1,7 +1,8 @@
 // The Q8_0 and F32 matrix products share one work counter per thread pool.
 // A node that starts with the counter its neighbour left behind would skip or
 // repeat tiles without any error. So run several products as one graph and
-// require the same bits as each product computed alone.
+// require the same bits as each product computed alone. Equal bits prove nothing
+// when the queues are compiled out, so also require every thread to enter them.
 
 #include "ggml-alloc.h"
 #include "ggml-backend.h"
@@ -14,22 +15,29 @@
 #include <random>
 #include <vector>
 
+// Returns how many times threads entered the queue and resets the count.
+extern "C" int klava_take_queue_entries(int f32);
+
 namespace {
+
+enum Queue { Q8, F32, NONE };
 
 struct Shape {
     const char * name;
     ggml_type    a, b;
     int          k, m, n, slices;
+    Queue        queue;
 };
 
 // Order matters: every kind of queue has a neighbour of another kind.
 const Shape shapes[] = {
-    { "q8 queue",         GGML_TYPE_Q8_0, GGML_TYPE_F32,  64, 256, 16, 1  },
-    { "q8 queue again",   GGML_TYPE_Q8_0, GGML_TYPE_F32,  96, 260, 24, 1  },
-    { "f32 slices",       GGML_TYPE_F32,  GGML_TYPE_F32,  35, 64,  32, 16 },
-    { "q8 packed source", GGML_TYPE_Q8_0, GGML_TYPE_Q8_0, 64, 256, 16, 1  },
-    { "vec_dot",          GGML_TYPE_Q8_0, GGML_TYPE_F32,  64, 256, 1,  1  },
-    { "q8 with tails",    GGML_TYPE_Q8_0, GGML_TYPE_F32,  64, 257, 17, 1  },
+    { "q8 queue",         GGML_TYPE_Q8_0, GGML_TYPE_F32,  64, 256, 16, 1,  Q8   },
+    { "q8 queue again",   GGML_TYPE_Q8_0, GGML_TYPE_F32,  96, 260, 24, 1,  Q8   },
+    { "f32 slices",       GGML_TYPE_F32,  GGML_TYPE_F32,  35, 64,  32, 16, F32  },
+    { "q8 packed source", GGML_TYPE_Q8_0, GGML_TYPE_Q8_0, 64, 256, 16, 1,  NONE },
+    { "vec_dot",          GGML_TYPE_Q8_0, GGML_TYPE_F32,  64, 256, 1,  1,  NONE },
+    { "q8 queue + tail",  GGML_TYPE_Q8_0, GGML_TYPE_F32,  64, 256, 17, 1,  Q8   },
+    { "q8 with tails",    GGML_TYPE_Q8_0, GGML_TYPE_F32,  64, 257, 17, 1,  NONE },
 };
 constexpr int n_shapes = sizeof(shapes) / sizeof(shapes[0]);
 
@@ -60,6 +68,11 @@ std::vector<float> get(ggml_tensor * t) {
     std::vector<float> v(ggml_nelements(t));
     ggml_backend_tensor_get(t, v.data(), 0, v.size() * sizeof(float));
     return v;
+}
+
+// One thread takes no queue. Otherwise every thread enters once per product.
+bool entered(Queue queue, int products, int threads) {
+    return klava_take_queue_entries(queue) == (threads > 1 ? products * threads : 0);
 }
 
 int fail(const char * what, const char * name, int threads) {
@@ -104,6 +117,13 @@ int main() {
         }
     }
 
+    int products[2] = {};
+    for (const Shape & s : shapes) {
+        if (s.queue != NONE) {
+            products[s.queue] += 2;
+        }
+    }
+
     for (int threads : { 1, 2, 6, 8, 16, 24 }) {
         ggml_backend_cpu_set_n_threads(backend, threads);
         std::vector<std::vector<float>> expected(2 * n_shapes);
@@ -111,6 +131,10 @@ int main() {
             poison(out[i]);
             if (ggml_backend_graph_compute(backend, one[i]) != GGML_STATUS_SUCCESS) {
                 return fail("single graph", shapes[i % n_shapes].name, threads);
+            }
+            const Queue queue = shapes[i % n_shapes].queue;
+            if (!entered(Q8, queue == Q8, threads) || !entered(F32, queue == F32, threads)) {
+                return fail("wrong queue", shapes[i % n_shapes].name, threads);
             }
             expected[i] = get(out[i]);
             for (float x : expected[i]) {
@@ -125,6 +149,9 @@ int main() {
             }
             if (ggml_backend_graph_compute(backend, all) != GGML_STATUS_SUCCESS) {
                 return fail("graph", "compute", threads);
+            }
+            if (!entered(Q8, products[Q8], threads) || !entered(F32, products[F32], threads)) {
+                return fail("graph", "wrong queue", threads);
             }
             for (int i = 0; i < 2 * n_shapes; ++i) {
                 const auto got = get(out[i]);

@@ -35,7 +35,7 @@ class CallerQos {
     static void report_once(const char * call) noexcept {
         static std::atomic<bool> reported{ false };
         if (!reported.exchange(true)) {
-            log_msg(TRANSCRIBE_LOG_LEVEL_DEBUG, "gigaam: %s failed (error %lu), thread QoS left to Windows", call,
+            log_msg(TRANSCRIBE_LOG_LEVEL_DEBUG, "gigaam: thread QoS: %s failed (error %lu)", call,
                     static_cast<unsigned long>(GetLastError()));
         }
     }
@@ -65,8 +65,8 @@ class CallerQos {
     }
 
     ~CallerQos() noexcept {
-        if (restore_) {
-            SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &saved_, sizeof(saved_));
+        if (restore_ && !SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &saved_, sizeof(saved_))) {
+            report_once("restoring the old state");
         }
     }
 
