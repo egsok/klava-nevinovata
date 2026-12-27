@@ -1195,7 +1195,17 @@ chinese_script?: ChineseScript; transcribe_accelerator?: TranscribeAcceleratorSe
  * `device_id` when available (or its name for backends such as Metal),
  * never from the process-local device registry index.
  */
-transcribe_gpu_device?: string | null; extra_recording_buffer_ms?: number; vad_enabled?: boolean;
+transcribe_gpu_device?: string | null;
+/**
+ * Keeps the end of the last word when the key is released a little early.
+ */
+extra_recording_buffer_ms?: number;
+/**
+ * Set once the old default buffer of 0 has been raised, so that a 0 chosen
+ * later stays. The fork's own marker: `settings_schema_version` belongs to
+ * upstream, and taking its next number would skip an upstream migration.
+ */
+recording_buffer_default_raised?: boolean; vad_enabled?: boolean;
 /**
  * Experimental detector implementation. Silero remains the stable default.
  */

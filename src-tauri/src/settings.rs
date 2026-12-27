@@ -555,6 +555,11 @@ pub struct AppSettings {
     /// Keeps the end of the last word when the key is released a little early.
     #[serde(default = "default_extra_recording_buffer_ms")]
     pub extra_recording_buffer_ms: u64,
+    /// Set once the old default buffer of 0 has been raised, so that a 0 chosen
+    /// later stays. The fork's own marker: `settings_schema_version` belongs to
+    /// upstream, and taking its next number would skip an upstream migration.
+    #[serde(default)]
+    pub recording_buffer_default_raised: bool,
     #[serde(default = "default_vad_enabled")]
     pub vad_enabled: bool,
     /// Experimental detector implementation. Silero remains the stable default.
@@ -1088,6 +1093,7 @@ pub fn get_default_settings() -> AppSettings {
         transcribe_accelerator: TranscribeAcceleratorSetting::default(),
         transcribe_gpu_device: default_transcribe_gpu_device(),
         extra_recording_buffer_ms: default_extra_recording_buffer_ms(),
+        recording_buffer_default_raised: true,
         vad_enabled: default_vad_enabled(),
         vad_backend: VadBackend::default(),
         long_form_chunking: default_long_form_chunking(),
@@ -1434,6 +1440,21 @@ fn apply_settings_migrations(
             settings.paste_delay_after_ms = default_paste_delay_after_ms();
         }
         settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
+        updated = true;
+    }
+
+    // One-time buffer migration: every store holds all settings, so a 0 is almost
+    // always the old default and not a choice (the slider is in the debug
+    // section). In a test on 300 dictations a buffer of 0 spoiled the last words
+    // of about 1 in 23.
+    if settings_value
+        .get("recording_buffer_default_raised")
+        .is_none()
+    {
+        if settings.extra_recording_buffer_ms == 0 {
+            settings.extra_recording_buffer_ms = default_extra_recording_buffer_ms();
+        }
+        settings.recording_buffer_default_raised = true;
         updated = true;
     }
 
@@ -2378,7 +2399,8 @@ mod tests {
             "overlay_style": "live",
             "chinese_script": "as_transcribed",
             "transcribe_accelerator": "gpu",
-            "transcribe_gpu_device": settings.transcribe_gpu_device
+            "transcribe_gpu_device": settings.transcribe_gpu_device,
+            "recording_buffer_default_raised": true
         });
 
         assert!(!apply_settings_migrations(&mut settings, &raw));
@@ -2437,16 +2459,34 @@ mod tests {
     }
 
     #[test]
-    fn recording_buffer_defaults_to_100_ms_but_a_saved_zero_stays() {
+    fn old_zero_recording_buffer_is_raised_once_and_other_values_stay() {
         assert_eq!(get_default_settings().extra_recording_buffer_ms, 100);
 
-        let without_key: AppSettings = serde_json::from_str("{}").unwrap();
-        assert_eq!(without_key.extra_recording_buffer_ms, 100);
+        let load = |stored: &serde_json::Value| {
+            let mut settings: AppSettings = serde_json::from_value(stored.clone()).unwrap();
+            apply_settings_migrations(&mut settings, stored);
+            settings
+        };
+        for (stored, expected) in [
+            (serde_json::json!({}), 100),
+            (serde_json::json!({ "extra_recording_buffer_ms": 0 }), 100),
+            (serde_json::json!({ "extra_recording_buffer_ms": 50 }), 50),
+            (serde_json::json!({ "extra_recording_buffer_ms": 250 }), 250),
+        ] {
+            assert_eq!(load(&stored).extra_recording_buffer_ms, expected);
+        }
 
-        // Someone may have turned the buffer off on purpose.
-        let saved_zero: AppSettings =
-            serde_json::from_value(serde_json::json!({ "extra_recording_buffer_ms": 0 })).unwrap();
-        assert_eq!(saved_zero.extra_recording_buffer_ms, 0);
+        // Turned off after the update: the next start must not raise it again.
+        let mut settings = load(&serde_json::json!({ "extra_recording_buffer_ms": 0 }));
+        settings.extra_recording_buffer_ms = 0;
+        let turned_off = serde_json::to_value(&settings).unwrap();
+        assert_eq!(load(&turned_off).extra_recording_buffer_ms, 0);
+
+        // The same for a new installation.
+        let mut fresh = get_default_settings();
+        fresh.extra_recording_buffer_ms = 0;
+        let fresh = serde_json::to_value(&fresh).unwrap();
+        assert_eq!(load(&fresh).extra_recording_buffer_ms, 0);
     }
 
     #[test]
