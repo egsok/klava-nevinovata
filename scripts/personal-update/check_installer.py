@@ -12,7 +12,7 @@ import wave
 from pathlib import Path
 
 from backup import verified_backup
-from profile_check import differences, snapshot
+from profile_check import differences, digest, snapshot
 
 
 def sha256(path):
@@ -77,9 +77,12 @@ def add_fixture(profile, indices):
 
 
 def verify(before, profile):
-    result = differences(before, snapshot(profile, before["columns"]))
+    after = snapshot(profile, before["columns"])
+    result = differences(before, after)
     if any(result.values()):
-        raise ValueError(f"Profile values missing or changed: {result}")
+        settings = [key for key, value in before["settings"].items()
+                    if after["settings"].get(key) != value]
+        raise ValueError(f"Profile values missing or changed: {result}, settings: {settings}")
 
 
 def main():
@@ -139,6 +142,9 @@ def main():
         raise RuntimeError("Expected a new installed application")
     verify(original, profile)
     launch(exe, profile)
+    # The first start raises the old default recording buffer of 0 to 100 ms.
+    # Every other value must survive.
+    original["settings"][json.dumps(["extra_recording_buffer_ms"])] = digest(100)
     verify(original, profile)
     # Synthetic database write to the schema created by the real application.
     add_fixture(profile, [26])
