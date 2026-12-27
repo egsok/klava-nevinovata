@@ -655,15 +655,16 @@ fn load_tray_icon(resolved_icon_path: tauri::Result<PathBuf>) -> tauri::Result<I
     Ok(Image::new_owned(rgba, width, height))
 }
 
-pub fn tray_tooltip() -> String {
-    version_label()
+pub fn tray_tooltip(app_language: &str) -> String {
+    version_label(app_language)
 }
 
-fn version_label() -> String {
+fn version_label(app_language: &str) -> String {
+    let name = crate::display_name(app_language);
     if cfg!(debug_assertions) {
-        format!("{} v{} (Dev)", crate::APP_NAME, env!("CARGO_PKG_VERSION"))
+        format!("{name} v{} (Dev)", env!("CARGO_PKG_VERSION"))
     } else {
-        format!("{} v{}", crate::APP_NAME, env!("CARGO_PKG_VERSION"))
+        format!("{name} v{}", env!("CARGO_PKG_VERSION"))
     }
 }
 
@@ -711,7 +712,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
     let (settings_accelerator, quit_accelerator) = (Some("Ctrl+,"), Some("Ctrl+Q"));
 
     // Create common menu items
-    let version_label = version_label();
+    let version_label = version_label(&inputs.locale);
     let version_i = MenuItem::with_id(app, "version", &version_label, false, None::<&str>)?;
     let settings_i = MenuItem::with_id(
         app,

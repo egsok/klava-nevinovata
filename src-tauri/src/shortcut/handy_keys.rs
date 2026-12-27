@@ -227,10 +227,23 @@ impl HandyKeysState {
 
             #[cfg(windows)]
             {
+                // Both diagnostics know only Ctrl+Space; with another dictation
+                // hotkey their lines would be false.
+                let ctrl_space = hotkey_to_binding.values().any(|(id, hotkey)| {
+                    id == "transcribe"
+                        && matches!(
+                            hotkey.as_str(),
+                            "ctrl+space" | "ctrl_left+space" | "ctrl_right+space"
+                        )
+                });
                 while let Some(near_miss) = manager.try_recv_near_miss() {
-                    debug!("hotkey_near_miss {near_miss:?}");
+                    if ctrl_space {
+                        debug!("hotkey_near_miss {near_miss:?}");
+                    }
                 }
-                witness.poll();
+                if ctrl_space {
+                    witness.poll();
+                }
             }
 
             // Check for commands (non-blocking with timeout)

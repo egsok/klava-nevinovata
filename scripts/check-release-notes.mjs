@@ -42,6 +42,12 @@ try {
     assert.match(note.markdown, /GigaAM Multilingual v2 ru\+en/);
   }
   assert.equal(noteFor("0.10.3-3", "0.10.3-3"), null);
+  for (const previous of ["", "0.10.2-1", "0.10.3-3"]) {
+    const note = noteFor("0.10.3-4", previous);
+    assert.equal(note?.version, "0.10.3-4");
+    assert.match(note.markdown, /GPL-3\.0/);
+  }
+  assert.equal(noteFor("0.10.3-4", "0.10.3-4"), null);
   console.log("Release note selection: OK");
 } finally {
   await server.close();

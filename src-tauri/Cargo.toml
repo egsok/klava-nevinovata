@@ -1,6 +1,6 @@
 [package]
 name = "handy"
-version = "0.10.3-3"
+version = "0.10.3-4"
 description = "klava-nevinovata"
 authors = ["cjpais"]
 edition = "2021"

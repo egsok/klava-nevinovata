@@ -12,7 +12,7 @@
 > Unsigned installers are available on [Releases](https://github.com/egsok/klava-nevinovata/releases).
 > [English] · [Русский](README.ru.md)
 
-`klava-nevinovata` is my daily-driver fork of Handy, the offline speech-to-text desktop app. It stays close to upstream while adding fixes for recognition quality and reliability issues I encounter in everyday Russian dictation on Windows.
+Klava is my daily-driver fork of Handy, the offline speech-to-text desktop app. It stays close to upstream while adding fixes for recognition quality and reliability issues I encounter in everyday Russian dictation on Windows.
 
 Choose Russian alone or together with English during setup, and the app will recommend **Breeze-ASR-25**. You can also transcribe audio and video files from History. [Download the latest release and see what changed](https://github.com/egsok/klava-nevinovata/releases/latest).
 
@@ -78,7 +78,7 @@ If the app still won't open, use `sudo xattr -cr /Applications/klava-nevinovata.
    tccutil reset Accessibility ru.egorsokolov.klava-nevinovata
    ```
 
-   If the original Handy or any earlier klava-nevinovata release was ever installed (they used the old identifier), also run `tccutil reset Accessibility com.pais.handy` (note: this resets the permission for the original Handy too, if you use it).
+   If the original Handy or any earlier Klava release was ever installed (they used the old identifier), also run `tccutil reset Accessibility com.pais.handy` (note: this resets the permission for the original Handy too, if you use it).
 
 4. Relaunch the app and grant the permission again.
 

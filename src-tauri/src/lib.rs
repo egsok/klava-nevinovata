@@ -66,8 +66,16 @@ use tauri_plugin_log::{Builder as LogBuilder, RotationStrategy, Target, TargetKi
 
 use crate::settings::get_settings;
 
-/// User-facing product name; keep in sync with tauri.conf.json's productName.
+/// Technical product name; keep in sync with tauri.conf.json's productName.
 pub const APP_NAME: &str = "klava-nevinovata";
+/// Product name for people: the window title and the tray.
+pub fn display_name(app_language: &str) -> &'static str {
+    if app_language.starts_with("ru") {
+        "Клава"
+    } else {
+        "Klava"
+    }
+}
 /// Project repository; keep in sync with README and CI.
 pub const REPO_URL: &str = "https://github.com/egsok/klava-nevinovata";
 
@@ -277,7 +285,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             )
             .unwrap(),
         )
-        .tooltip(tray::tray_tooltip())
+        .tooltip(tray::tray_tooltip(&get_settings(app_handle).app_language))
         .icon_as_template(true);
 
     // Windows notification-area convention: left click opens the app, right click
@@ -1040,9 +1048,10 @@ pub fn run(cli_args: CliArgs) {
 
             // Create main window programmatically so we can set data_directory
             // for portable mode (redirects WebView2 cache to portable Data dir)
+            let title = display_name(&get_settings(&app_handle).app_language);
             let mut win_builder =
                 tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("/".into()))
-                    .title(APP_NAME)
+                    .title(title)
                     .inner_size(utils::MAIN_WINDOW_SIZE.0, utils::MAIN_WINDOW_SIZE.1)
                     .min_inner_size(utils::MAIN_WINDOW_MIN_SIZE.0, utils::MAIN_WINDOW_MIN_SIZE.1)
                     // Scaled laptop screens can be shorter than the opening size.
