@@ -561,16 +561,17 @@ static constexpr inline int64_t BLOC_POS(int64_t ib, int64_t ibN, int64_t bloc_s
     return ib < ibN ? ib * bloc_size : ibN * bloc_size + (ib - ibN) * (bloc_size - 1);
 }
 
-template <int KN, typename D, typename V, typename TA, typename TB, typename TC>
+template <int KN, typename D, typename V, typename TA, typename TB, typename TC, bool batched = false>
 class tinyBLAS {
   public:
     tinyBLAS(const ggml_compute_params * params, int64_t k,
              const TA *A, int64_t lda,
              const TB *B, int64_t ldb,
-             TC *C, int64_t ldc)
-        : params(params), A(A), B(B), C(C), k(k), lda(lda), ldb(ldb), ldc(ldc) {
+             TC *C, int64_t ldc, int64_t slices = 1)
+        : params(params), A(A), B(B), C(C), k(k), lda(lda), ldb(ldb), ldc(ldc), slices(slices) {
     }
 
+    // Keep llamafile_sgemm_f32_slices in sync with the AVX2 F32 tile eligibility here.
     bool matmul(int64_t m, int64_t n) {
 #if !defined(__AVX__) && !defined(__AVX2__) && !defined(__AVX512F__)
         if (k % KN != 0)
@@ -690,15 +691,12 @@ class tinyBLAS {
         const int64_t nb_job = ytiles * NB_BN;
 
         if (params->ith == 0) {
-            GGML_ASSERT( jj_BN * SIZE_BN + (NB_BN - jj_BN) * (SIZE_BN - 1) == xtiles);
-            // Every thread starts at ith, so the first unprocessed chunk is nth.  This save a bit of coordination right at the start.
+            GGML_ASSERT(jj_BN * SIZE_BN + (NB_BN - jj_BN) * (SIZE_BN - 1) == xtiles);
             ggml_threadpool_chunk_set(params->threadpool, params->nth);
         }
-
         ggml_barrier(params->threadpool);
 
-        int64_t job = params->ith;
-        while (job < nb_job) {
+        auto compute = [&](tinyBLAS & view, int64_t job) {
             const int64_t ii = (job % ytiles) * RM * BM;
             const int64_t jb =  job / ytiles;
             const int64_t jr0 = BLOC_POS(jb  , jj_BN, SIZE_BN);
@@ -711,20 +709,40 @@ class tinyBLAS {
             for (int64_t bi = 0; bi < BM * RM; bi += RM) {
                 int64_t jj = jj0;
                 for (; jj < jj1; jj += RN) {
-                    gemm_bloc<RM, RN>(ii + bi, jj);
+                    view.gemm_bloc<RM, RN>(ii + bi, jj);
                 }
                 if constexpr (RN > 1) {
                     for (; jj < jj2; jj += RN - 1) {
-                        gemm_bloc<RM, RN-1>(ii + bi, jj);
+                        view.gemm_bloc<RM, RN-1>(ii + bi, jj);
                     }
                 }
                 GGML_ASSERT(jj == jj2);
             }
+        };
 
-            job = ggml_threadpool_chunk_add(params->threadpool, 1);
+        if constexpr (batched) {
+            // Flatten (slice, job) once per node. Keep enough chunks for uneven worker speeds.
+            const int64_t total = slices * nb_job;
+            const int64_t batch = MAX(1, MIN(8, total / (8LL * params->nth)));
+            int64_t part = params->ith;
+            while (part * batch < total) {
+                const int64_t end = MIN((part + 1) * batch, total);
+                for (int64_t index = part * batch; index < end; ++index) {
+                    const int64_t s = index / nb_job;
+                    tinyBLAS view(params, k, A + s*m*k, lda, B + s*n*k, ldb, C + s*m*n, ldc);
+                    compute(view, index % nb_job);
+                }
+                part = ggml_threadpool_chunk_add(params->threadpool, 1);
+            }
+            // All slices complete at the graph's existing end-of-node barrier.
+        } else {
+            int64_t job = params->ith;
+            while (job < nb_job) {
+                compute(*this, job);
+                job = ggml_threadpool_chunk_add(params->threadpool, 1);
+            }
+            ggml_barrier(params->threadpool);
         }
-
-        ggml_barrier(params->threadpool);
         return;
     }
 
@@ -736,6 +754,7 @@ class tinyBLAS {
     const int64_t lda;
     const int64_t ldb;
     const int64_t ldc;
+    const int64_t slices;
 };
 
 #if defined(__riscv_v)
@@ -1897,8 +1916,8 @@ class tinyBLAS_Q0_AVX {
                     const TA *A, int64_t lda,
                     const TB *B, int64_t ldb,
                     TC *C, int64_t ldc,
-                    int ith, int nth)
-        : A(A), B(B), C(C), k(k), lda(lda), ldb(ldb), ldc(ldc), ith(ith), nth(nth) {
+                    int ith, int nth, ggml_threadpool * queue = nullptr)
+        : A(A), B(B), C(C), k(k), lda(lda), ldb(ldb), ldc(ldc), ith(ith), nth(nth), queue(queue) {
         const int8_t kvalues_iq4nl[16] = {
             -127, -104, -83, -65,
             -49,  -35,  -22, -10,
@@ -2066,51 +2085,60 @@ class tinyBLAS_Q0_AVX {
         int64_t ytiles = (m - m0) / 4;
         int64_t xtiles = (n - n0) / RN;
         int64_t tiles = xtiles * ytiles;
-        int64_t duty = (tiles + nth - 1) / nth;
-        int64_t start = duty * ith;
-        int64_t end = start + duty;
-        if (end > tiles)
-            end = tiles;
-        for (int64_t job = start; job < end; ++job) {
-            int64_t ii = m0 + job / xtiles * 4;
-            int64_t jj = n0 + job % xtiles * RN;
-            __m256 Cv[RN][4] = {};
-            for (int64_t l = 0; l < k; ++l) {
-                uint64_t a_delta = ((uint64_t)A[lda * (ii + 3) + l].d << 48) | ((uint64_t)A[lda * (ii + 2) + l].d << 32) | ((uint64_t)A[lda * (ii + 1) + l].d << 16) | (A[lda * (ii + 0) + l].d);
-                // Convert delta values for four blocks to float values
-                __m128 da = _mm_cvtph_ps(_mm_set_epi64x(0, a_delta));
-                __m256i avec0 = load(A + lda * (ii + 0) + l);
-                __m256i avec1 = load(A + lda * (ii + 1) + l);
-                __m256i avec2 = load(A + lda * (ii + 2) + l);
-                __m256i avec3 = load(A + lda * (ii + 3) + l);
-                for (int64_t j = 0; j < RN; ++j) {
-                        __m128 db = _mm_set1_ps(unhalf(B[ldb * (jj + j) + l].d));
-                        // Computation of product of delta values for four blocks and replicate it across 256 bit lane
-                        __m256 dvec =  _mm256_castps128_ps256(_mm_mul_ps(da, db));
-                        dvec = _mm256_permute2f128_ps(dvec ,dvec, 0);
-                        // Computation of dot product and multiplication with appropriate delta value products
-                        Cv[j][0] = madd(_mm256_shuffle_ps(dvec, dvec, 0),
-                                    updot(_mm256_sign_epi8(avec0, avec0),
-                                          _mm256_sign_epi8(load(B + ldb * (jj + j) + l), avec0)),
-                                    Cv[j][0]);
-                        Cv[j][1] = madd(_mm256_shuffle_ps(dvec, dvec, 85),
-                                    updot(_mm256_sign_epi8(avec1, avec1),
-                                            _mm256_sign_epi8(load(B + ldb * (jj + j) + l), avec1)),
-                                    Cv[j][1]);
-                        Cv[j][2] = madd(_mm256_shuffle_ps(dvec, dvec, 170),
-                                    updot(_mm256_sign_epi8(avec2, avec2),
-                                            _mm256_sign_epi8(load(B + ldb * (jj + j) + l), avec2)),
-                                    Cv[j][2]);
-                        Cv[j][3] = madd(_mm256_shuffle_ps(dvec, dvec, 255),
-                                    updot(_mm256_sign_epi8(avec3, avec3),
-                                            _mm256_sign_epi8(load(B + ldb * (jj + j) + l), avec3)),
-                                    Cv[j][3]);
+        // Only a single Q8_0 matrix after packing can share this counter.
+        // It starts at nth before the packing barrier. The 4x1 tail stays static.
+        const int64_t batch = 16;
+        const bool dynamic = RN == 2 && m0 == 0 && n0 == 0 && queue && nth > 1 && batch > 0 &&
+                             (tiles - 1) / batch >= nth && (tiles - 1) / batch < INT32_MAX - nth;
+        const int64_t duty = dynamic ? batch : (tiles + nth - 1) / nth;
+        if (duty == 0) return;
+        int64_t part = ith;
+        while (part <= (tiles - 1) / duty) {
+            const int64_t start = part * duty;
+            const int64_t end = start + MIN(duty, tiles - start);
+            for (int64_t job = start; job < end; ++job) {
+                int64_t ii = m0 + job / xtiles * 4;
+                int64_t jj = n0 + job % xtiles * RN;
+                __m256 Cv[RN][4] = {};
+                for (int64_t l = 0; l < k; ++l) {
+                    uint64_t a_delta = ((uint64_t)A[lda * (ii + 3) + l].d << 48) | ((uint64_t)A[lda * (ii + 2) + l].d << 32) | ((uint64_t)A[lda * (ii + 1) + l].d << 16) | (A[lda * (ii + 0) + l].d);
+                    // Convert delta values for four blocks to float values
+                    __m128 da = _mm_cvtph_ps(_mm_set_epi64x(0, a_delta));
+                    __m256i avec0 = load(A + lda * (ii + 0) + l);
+                    __m256i avec1 = load(A + lda * (ii + 1) + l);
+                    __m256i avec2 = load(A + lda * (ii + 2) + l);
+                    __m256i avec3 = load(A + lda * (ii + 3) + l);
+                    for (int64_t j = 0; j < RN; ++j) {
+                            __m128 db = _mm_set1_ps(unhalf(B[ldb * (jj + j) + l].d));
+                            // Computation of product of delta values for four blocks and replicate it across 256 bit lane
+                            __m256 dvec =  _mm256_castps128_ps256(_mm_mul_ps(da, db));
+                            dvec = _mm256_permute2f128_ps(dvec ,dvec, 0);
+                            // Computation of dot product and multiplication with appropriate delta value products
+                            Cv[j][0] = madd(_mm256_shuffle_ps(dvec, dvec, 0),
+                                        updot(_mm256_sign_epi8(avec0, avec0),
+                                              _mm256_sign_epi8(load(B + ldb * (jj + j) + l), avec0)),
+                                        Cv[j][0]);
+                            Cv[j][1] = madd(_mm256_shuffle_ps(dvec, dvec, 85),
+                                        updot(_mm256_sign_epi8(avec1, avec1),
+                                                _mm256_sign_epi8(load(B + ldb * (jj + j) + l), avec1)),
+                                        Cv[j][1]);
+                            Cv[j][2] = madd(_mm256_shuffle_ps(dvec, dvec, 170),
+                                        updot(_mm256_sign_epi8(avec2, avec2),
+                                                _mm256_sign_epi8(load(B + ldb * (jj + j) + l), avec2)),
+                                        Cv[j][2]);
+                            Cv[j][3] = madd(_mm256_shuffle_ps(dvec, dvec, 255),
+                                        updot(_mm256_sign_epi8(avec3, avec3),
+                                                _mm256_sign_epi8(load(B + ldb * (jj + j) + l), avec3)),
+                                        Cv[j][3]);
+                    }
                 }
-            }
 
-            for (int64_t j = 0; j < RN; ++j)
-                for (int64_t i = 0; i < 4; ++i)
-                    C[ldc * (jj + j) + (ii + i)] = hsum(Cv[j][i]);
+                for (int64_t j = 0; j < RN; ++j)
+                    for (int64_t i = 0; i < 4; ++i)
+                        C[ldc * (jj + j) + (ii + i)] = hsum(Cv[j][i]);
+            }
+            if (!dynamic) break;
+            part = ggml_threadpool_chunk_add(queue, 1);
         }
     }
 
@@ -2331,6 +2359,7 @@ class tinyBLAS_Q0_AVX {
     const int64_t ldc;
     const int ith;
     const int nth;
+    ggml_threadpool * const queue;
     __m128i iq4nlt;
 };
 #endif // __AVX__
@@ -4311,6 +4340,33 @@ class tinyBLAS_PPC {
 #endif
 } // namespace
 
+// A single AVX2 F32 work queue for all slices. Use the original nth for tile selection.
+bool llamafile_sgemm_f32_slices(const ggml_compute_params * params, ggml_tensor * dst) {
+#if defined(_MSC_VER) && defined(__AVX2__) && !defined(__AVX512F__)
+    const auto * a = dst->src[0];
+    const auto * b = dst->src[1];
+    const int64_t m = a->ne[1], n = b->ne[1], k = a->ne[0], slices = b->ne[2];
+    // Mirror the AVX2 F32 dispatch before any worker writes. Leave broadcasts,
+    // strided layouts and small batches on the regular path.
+    if (a->type != GGML_TYPE_F32 || b->type != GGML_TYPE_F32 || dst->type != GGML_TYPE_F32 ||
+        params->nth == 1 || slices < (params->nth + 1)/2 || a->ne[2] != slices ||
+        a->ne[3] != 1 || b->ne[3] != 1 || m % 4 != 0 || n < 2 ||
+        m <= 0 || slices > (INT32_MAX - params->nth) / m / n ||
+        !ggml_is_contiguous(a) || !ggml_is_contiguous(dst)) {
+        return false;
+    }
+    tinyBLAS<8, __m256, __m256, float, float, float, true> tb{
+        params, k, (const float *)a->data, k, (const float *)b->data, k, (float *)dst->data, m, slices};
+    const bool ok = tb.matmul(m, n);
+    GGML_ASSERT(ok);
+    return true;
+#else
+    GGML_UNUSED(params);
+    GGML_UNUSED(dst);
+    return false;
+#endif
+}
+
 /**
  * Performs optimized matrix multiplication on CPU.
  *
@@ -4343,7 +4399,7 @@ class tinyBLAS_PPC {
  */
 bool llamafile_sgemm(const struct ggml_compute_params * params, int64_t m, int64_t n, int64_t k,
                      const void *A, int64_t lda, const void *B, int64_t ldb, void *C,
-                     int64_t ldc, int Atype, int Btype, int Ctype) {
+                     int64_t ldc, int Atype, int Btype, int Ctype, bool single_packed) {
 
     assert(m >= 0);
     assert(n >= 0);
@@ -4365,6 +4421,7 @@ bool llamafile_sgemm(const struct ggml_compute_params * params, int64_t m, int64
 
     switch (Atype) {
 
+    // See also the fast-path checks in llamafile_sgemm_f32_slices.
     case GGML_TYPE_F32: {
         if (Btype != GGML_TYPE_F32)
             return false;
@@ -4607,7 +4664,8 @@ bool llamafile_sgemm(const struct ggml_compute_params * params, int64_t m, int64
             k, (const block_q8_0 *)A, lda,
             (const block_q8_0 *)B, ldb,
             (float *)C, ldc,
-            params->ith, params->nth};
+            params->ith, params->nth,
+            single_packed && m % 4 == 0 ? params->threadpool : nullptr};
         tb.matmul(m, n);
         return true;
 #elif defined(__ARM_FEATURE_DOTPROD)

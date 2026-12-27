@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 namespace transcribe::gigaam {
@@ -413,17 +414,25 @@ ggml_tensor * build_zapformer_attn(ggml_context *                ctx,
     ggml_tensor * qk_norm = zap_rms_norm(ctx, x_qk, lw.attn_in_norm_w);
     ggml_tensor * qk      = ggml_add(ctx, ggml_mul_mat(ctx, lw.attn_qk_in_w, qk_norm), lw.attn_qk_in_b);
 
-    // RoPE on q and k together, by the reference's F16 tables: the qk rows
-    // hold 2H heads of qdim lanes (q heads, then k heads), and one batched
-    // mul_mat applies rotation t (block-diagonal over adjacent lane pairs,
-    // see fill_zapformer_rope_tables) to the 2H heads of frame t, so each
-    // output lane is the two-product sum apply_rope computes. F32 src1
-    // precision keeps backends that stage mul_mat operands in half (Metal)
-    // from rounding q and k. ggml_rope_ext computes F32 tables, which moved
-    // enc.out by ~6e-4.
+    // Retain F32 q and k with the checkpoint's F16-rounded tables. Vulkan
+    // cannot run mul_mat with F32 src1 precision, so rotate adjacent pairs
+    // as (x,y) * (c,c) + (y,x) * (-s,s) using F32 operations instead.
     GGML_ASSERT(B == 1);
-    ggml_tensor * qk_rot = ggml_mul_mat(ctx, rope, ggml_reshape_3d(ctx, qk, qdim, 2 * H, T_s));
-    ggml_prec_set_src(qk_rot, GGML_PREC_F32, 1);
+    auto * heads = ggml_reshape_3d(ctx, qk, qdim, 2 * H, T_s);
+    ggml_tensor * qk_rot;
+    if (rope->ne[1] != qdim) {
+        auto * pairs = ggml_reshape_2d(ctx, heads, 2, ggml_nelements(heads) / 2);
+        auto * swap  = ggml_roll(ctx, pairs, 1, 0, 0, 0);
+        auto * other = ggml_reshape_3d(ctx, swap, qdim, 2 * H, T_s);
+        auto * c     = ggml_view_3d(ctx, rope, qdim, 1, T_s, rope->nb[1], rope->nb[2], 0);
+        auto * s     = ggml_view_3d(ctx, rope, qdim, 1, T_s, rope->nb[1], rope->nb[2], rope->nb[1]);
+        auto * a     = ggml_mul(ctx, heads, c);
+        auto * b     = ggml_mul(ctx, other, s);
+        qk_rot       = ggml_add(ctx, a, b);
+    } else {
+        qk_rot = ggml_mul_mat(ctx, rope, heads);
+        ggml_prec_set_src(qk_rot, GGML_PREC_F32, 1);
+    }
 
     // q and k are strided [qdim, H, T_s, 1] views into the rotated qk.
     ggml_tensor * q = ggml_view_4d(ctx, qk_rot, qdim, H, T_s, 1, qk_rot->nb[1], qk_rot->nb[2], qk_rot->nb[2] * T_s, 0);
@@ -588,11 +597,16 @@ EncoderBuild build_zapformer_encoder_graph(ggml_context *        ctx,
         ggml_set_input(eb.zap_attn_mask_in);
     }
 
-    // RoPE rotations [qdim, qdim, T_pad], filled by fill_zapformer_rope_tables.
-    // Every stage rotates positions 0..T_s-1, a prefix of them; the loader
-    // requires one qdim for all stages.
+    // Select the table layout once. A width of two is already a 2x2
+    // matrix, so keep that case on the original path.
     const int64_t rope_qdim = hp.zap_stages.front().qdim;
-    eb.zap_rope_in          = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, rope_qdim, rope_qdim, T_pad);
+    int64_t rope_cols = rope_qdim;
+#if defined(_WIN32) && defined(_M_X64) && !defined(_M_ARM64EC)
+    if (rope_qdim > 2 && backend_name && std::strncmp(backend_name, "Vulkan", 6) == 0) {
+        rope_cols = 2;
+    }
+#endif
+    eb.zap_rope_in = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, rope_qdim, rope_cols, T_pad);
     ggml_set_name(eb.zap_rope_in, "zap.rope");
     ggml_set_input(eb.zap_rope_in);
 
@@ -627,7 +641,7 @@ EncoderBuild build_zapformer_encoder_graph(ggml_context *        ctx,
             x = ggml_reshape_3d(ctx, x, d_model * ds, T_s, 1);
         }
 
-        ggml_tensor * rope_s      = ggml_view_3d(ctx, eb.zap_rope_in, rope_qdim, rope_qdim, T_s, eb.zap_rope_in->nb[1],
+        ggml_tensor * rope_s      = ggml_view_3d(ctx, eb.zap_rope_in, rope_qdim, rope_cols, T_s, eb.zap_rope_in->nb[1],
                                                  eb.zap_rope_in->nb[2], 0);
         ggml_tensor * valid_s     = (ds == 1) ? eb.zap_valid_mask_in : nullptr;
         ggml_tensor * attn_mask_s = (ds == 1) ? eb.zap_attn_mask_in : nullptr;
@@ -883,7 +897,7 @@ void fill_zapformer_rope_tables(const EncoderBuild & eb, const GigaamHParams & h
     const int64_t      qdim  = eb.zap_rope_in->ne[0];
     const int64_t      half  = qdim / 2;
     const int64_t      T     = eb.zap_rope_in->ne[2];
-    const int64_t      per_t = qdim * qdim;
+    const int64_t      per_t = qdim * eb.zap_rope_in->ne[1];
     std::vector<float> rot(static_cast<size_t>(per_t * T), 0.0f);
     // RoPETable in modeling_gigaam.py, in F32, then rounded through F16 as the
     // checkpoint stores it. Up to position 824 this equals the checkpoint's
@@ -900,6 +914,12 @@ void fill_zapformer_rope_tables(const EncoderBuild & eb, const GigaamHParams & h
             // k in output lane j: y[2i] = x[2i] c - x[2i+1] s and
             // y[2i+1] = x[2i] s + x[2i+1] c, as apply_rope computes them.
             float *     r                     = rot.data() + t * per_t;
+            if (eb.zap_rope_in->ne[1] != qdim) {
+                r[2 * i] = r[2 * i + 1] = c;
+                r[qdim + 2 * i]          = -s;
+                r[qdim + 2 * i + 1]      = s;
+                continue;
+            }
             r[2 * i + qdim * (2 * i)]         = c;
             r[2 * i + 1 + qdim * (2 * i)]     = -s;
             r[2 * i + qdim * (2 * i + 1)]     = s;

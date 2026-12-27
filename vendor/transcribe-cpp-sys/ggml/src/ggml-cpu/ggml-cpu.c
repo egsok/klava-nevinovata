@@ -1379,6 +1379,9 @@ void ggml_compute_forward_mul_mat(
     const bool src1_cont = ggml_is_contiguous(src1);
 
     if (!params->use_ref && src1_cont) {
+        if (ne12 > 1 && llamafile_sgemm_f32_slices(params, dst)) {
+            return;
+        }
         for (int64_t i13 = 0; i13 < ne13; i13++)
             for (int64_t i12 = 0; i12 < ne12; i12++)
                 if (!llamafile_sgemm(params,
@@ -1391,7 +1394,7 @@ void ggml_compute_forward_mul_mat(
                                      nb1/ggml_type_size(dst->type),
                                      src0->type,
                                      src1->type,
-                                     dst->type))
+                                     dst->type, false))
                     goto UseGgmlGemm1;
         return;
     }
@@ -1473,7 +1476,7 @@ UseGgmlGemm1:;
                                      nb1/ggml_type_size(dst->type),
                                      src0->type,
                                      vec_dot_type,
-                                     dst->type))
+                                     dst->type, ne12 == 1 && ne13 == 1))
                     goto UseGgmlGemm2;
         return;
     }

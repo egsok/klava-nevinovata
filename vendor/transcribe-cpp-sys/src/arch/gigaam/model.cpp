@@ -4,6 +4,7 @@
 // backend buffer, and builds the mel frontend + host decoder mirror. run()
 // drives the mel -> encoder graph -> host RNN-T/CTC greedy decode pipeline.
 
+#include "caller_qos.h"
 #include "decoder.h"
 #include "encoder.h"
 #include "ggml-alloc.h"
@@ -595,6 +596,10 @@ transcribe_status run(transcribe_session *          session,
     }
 
     transcribe::debug::init();
+
+#if defined(_WIN32) && _WIN32_WINNT >= 0x0602 && defined(THREAD_POWER_THROTTLING_EXECUTION_SPEED) && defined(THREAD_POWER_THROTTLING_CURRENT_VERSION)
+    const CallerQos caller_qos(gm->plan.primary_kind == BackendKind::Vulkan && gm->hparams.encoder_kind == EncoderKind::Zapformer);
+#endif
 
     // Mel acquisition: the family mel (HTK + power=2 + log-clamp +
     // center=False + periodic Hann). The env-var injection is a debug knob

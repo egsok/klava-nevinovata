@@ -32,13 +32,20 @@ namespace {
 
 // Naive O(N²) DFT leaf for the mixed-radix path. Used when N hits the
 // odd-factor leaf (N=5 for n_fft=320).
-void dft_naive(const float * in, int N, float * out) {
+using Fft320 = GigaamMelFrontend::Fft320;
+
+void dft_naive(const float * in, int N, float * out, const Fft320 * table) {
     for (int k = 0; k < N; ++k) {
         double re = 0.0, im = 0.0;
         for (int n = 0; n < N; ++n) {
-            const double theta = -2.0 * M_PI * k * n / N;
-            re += in[n] * std::cos(theta);
-            im += in[n] * std::sin(theta);
+            if (table) {
+                re += in[n] * table->leaf_re[k * 5 + n];
+                im += in[n] * table->leaf_im[k * 5 + n];
+            } else {
+                const double theta = -2.0 * M_PI * k * n / N;
+                re += in[n] * std::cos(theta);
+                im += in[n] * std::sin(theta);
+            }
         }
         out[2 * k]     = static_cast<float>(re);
         out[2 * k + 1] = static_cast<float>(im);
@@ -51,14 +58,14 @@ void dft_naive(const float * in, int N, float * out) {
 // Buffers:
 //   in : 2N floats (first N: input, second N: even/odd scratch).
 //   out: 8N floats (top-level result in first 2N).
-void mixed_radix_fft(float * in, int N, float * out) {
+void mixed_radix_fft(float * in, int N, float * out, const Fft320 * table) {
     if (N == 1) {
         out[0] = in[0];
         out[1] = 0.0f;
         return;
     }
     if (N & 1) {
-        dft_naive(in, N, out);
+        dft_naive(in, N, out, table);
         return;
     }
     const int half_N = N / 2;
@@ -67,19 +74,19 @@ void mixed_radix_fft(float * in, int N, float * out) {
         even[i] = in[2 * i];
     }
     float * even_fft = out + 2 * N;
-    mixed_radix_fft(even, half_N, even_fft);
+    mixed_radix_fft(even, half_N, even_fft, table);
 
     float * odd = even;
     for (int i = 0; i < half_N; ++i) {
         odd[i] = in[2 * i + 1];
     }
     float * odd_fft = even_fft + N;
-    mixed_radix_fft(odd, half_N, odd_fft);
+    mixed_radix_fft(odd, half_N, odd_fft, table);
 
     for (int k = 0; k < half_N; ++k) {
         const double theta        = -2.0 * M_PI * k / N;
-        const float  w_re         = static_cast<float>(std::cos(theta));
-        const float  w_im         = static_cast<float>(std::sin(theta));
+        const float  w_re         = table ? table->re[half_N + k] : static_cast<float>(std::cos(theta));
+        const float  w_im         = table ? table->im[half_N + k] : static_cast<float>(std::sin(theta));
         const float  re_odd       = odd_fft[2 * k];
         const float  im_odd       = odd_fft[2 * k + 1];
         out[2 * k]                = even_fft[2 * k] + w_re * re_odd - w_im * im_odd;
@@ -111,6 +118,35 @@ void GigaamMelFrontend::init(const GigaamHParams & hp, const GigaamWeights & w) 
     if (w.frontend_mel_filterbank != nullptr) {
         ggml_backend_tensor_get(w.frontend_mel_filterbank, mel_fb.data(), 0, mel_fb.size() * sizeof(float));
     }
+    prepare();
+}
+
+void GigaamMelFrontend::prepare() {
+    if (n_fft == 320) {
+        for (int k = 0; k < 5; ++k) {
+            for (int n = 0; n < 5; ++n) {
+                const double theta = -2.0 * M_PI * k * n / 5;
+                fft.leaf_re[k * 5 + n] = std::cos(theta);
+                fft.leaf_im[k * 5 + n] = std::sin(theta);
+            }
+        }
+        for (int N = 10; N <= n_fft; N *= 2) {
+            for (int k = 0; k < N / 2; ++k) {
+                const double theta = -2.0 * M_PI * k / N;
+                fft.re[N / 2 + k] = static_cast<float>(std::cos(theta));
+                fft.im[N / 2 + k] = static_cast<float>(std::sin(theta));
+            }
+        }
+    }
+#if !TRANSCRIBE_HAS_BLAS
+    first.assign(n_mels, 0);
+    last.assign(n_mels, n_freq);
+    for (int m = 0; m < n_mels; ++m) {
+        const float * row = mel_fb.data() + static_cast<size_t>(m) * n_freq;
+        while (first[m] < n_freq && row[first[m]] == 0.0f) ++first[m];
+        while (last[m] > first[m] && row[last[m] - 1] == 0.0f) --last[m];
+    }
+#endif
 }
 
 int GigaamMelFrontend::n_frames_for(size_t n_samples) const {
@@ -144,6 +180,7 @@ transcribe_status GigaamMelFrontend::compute(const float *        pcm,
         n_threads = transcribe::default_n_threads();
     }
     const int n_workers = std::max(1, std::min(n_frames, n_threads));
+    const Fft320 * table = n_fft == 320 ? &fft : nullptr;
     auto      worker    = [&](int worker_id) {
         // Each worker reuses its FFT scratch buffers across assigned frames.
         std::vector<float> fft_in(2 * n_fft);
@@ -156,7 +193,7 @@ transcribe_status GigaamMelFrontend::compute(const float *        pcm,
             for (int k = 0; k < win_length; ++k) {
                 fft_in[k] = pcm[start + k] * hann[k];
             }
-            mixed_radix_fft(fft_in.data(), n_fft, fft_out.data());
+            mixed_radix_fft(fft_in.data(), n_fft, fft_out.data(), table);
 
             // power[t, k] = |X_t[k]|^2 (power=2).
             float * power_row = power.data() + static_cast<size_t>(t) * n_freq;
@@ -175,11 +212,13 @@ transcribe_status GigaamMelFrontend::compute(const float *        pcm,
                 power.data(), n_freq, 0.0f, out_mel.data(), n_frames);
 #else
     for (int m = 0; m < n_mels; ++m) {
+        const int start = first[m];
+        const int end = last[m];
         const float * filter = mel_fb.data() + static_cast<size_t>(m) * n_freq;
         for (int t = 0; t < n_frames; ++t) {
             const float * power_row = power.data() + static_cast<size_t>(t) * n_freq;
             float         acc       = 0.0f;
-            for (int k = 0; k < n_freq; ++k) {
+            for (int k = start; k < end; ++k) {
                 acc += filter[k] * power_row[k];
             }
             out_mel[static_cast<size_t>(m) * n_frames + t] = acc;

@@ -7879,8 +7879,11 @@ static void ggml_compute_forward_conv_2d_dw_cwhn(
 
     const int64_t rows_total = p.dst_h * p.batch;
     const int64_t rows_per_thread = (rows_total + params->nth - 1) / params->nth;
-    const int64_t row_start = params->ith * rows_per_thread;
+    // In a single CWHN row, split positions instead of leaving all but one worker idle.
+    const int64_t row_start = rows_total == 1 ? 0 : params->ith * rows_per_thread;
     const int64_t row_end = MIN(row_start + rows_per_thread, rows_total);
+    const int64_t x_start = rows_total == 1 ? (int64_t)p.dst_w * params->ith / params->nth : 0;
+    const int64_t x_end = rows_total == 1 ? (int64_t)p.dst_w * (params->ith + 1) / params->nth : p.dst_w;
 
 #ifdef GGML_SIMD
     int64_t c_pkg_end = 0;
@@ -7900,7 +7903,7 @@ static void ggml_compute_forward_conv_2d_dw_cwhn(
     for (int64_t row = row_start; row < row_end; ++row) {
         const int64_t dst_y = row % p.dst_h;
         const float * src_data = (const float *)src->data + (row / p.dst_h) * p.src_w * p.src_h * c;
-        for (int64_t dst_x = 0; dst_x < p.dst_w; ++dst_x) {
+        for (int64_t dst_x = x_start; dst_x < x_end; ++dst_x) {
             float * dst_data = (float *)dst->data + (row * p.dst_w + dst_x) * c;
             const int64_t src_y_base = dst_y * p.stride_y - p.pad_y;
             const int64_t src_x_base = dst_x * p.stride_x - p.pad_x;
@@ -8123,10 +8126,6 @@ void ggml_compute_forward_pool_2d(
 
     assert(src->type == GGML_TYPE_F32 || src->type == GGML_TYPE_F16);
 
-    if (params->ith != 0) {
-        return;
-    }
-
     const int32_t * opts = (const int32_t *)dst->op_params;
 
     ggml_op_pool op = static_cast<ggml_op_pool>(opts[0]);
@@ -8136,6 +8135,36 @@ void ggml_compute_forward_pool_2d(
     const int s1 = opts[4];
     const int p0 = opts[5];
     const int p1 = opts[6];
+    // Global time mean of one [channels, frames] plane. Each output retains
+    // the original increasing ky order, including the final scalar division.
+    if (op == GGML_OP_POOL_AVG && src->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32 &&
+        k0 == 1 && s0 == 1 && k1 == src->ne[1] && s1 == k1 && p0 == 0 && p1 == 0 &&
+        src->ne[2] == 1 && src->ne[3] == 1 && ggml_is_contiguous(src) &&
+        dst->ne[0] == src->ne[0] && ggml_nrows(dst) == 1 && ggml_is_contiguous(dst)) {
+        const int64_t width = src->ne[0];
+        const int64_t begin = width * params->ith / params->nth;
+        const int64_t end = width * (params->ith + 1) / params->nth;
+        const float * input = (const float *)src->data;
+        float * output = (float *)dst->data;
+        int64_t x = begin;
+        for (; x + 8 <= end; x += 8) {
+            float sum[8] = {};
+            for (int ky = 0; ky < k1; ++ky) {
+                for (int i = 0; i < 8; ++i) sum[i] += input[ky * width + x + i];
+            }
+            for (int i = 0; i < 8; ++i) output[x + i] = sum[i] / k1;
+        }
+        for (; x < end; ++x) {
+            float sum = 0.0f;
+            for (int ky = 0; ky < k1; ++ky) sum += input[ky * width + x];
+            output[x] = sum / k1;
+        }
+        return;
+    }
+    if (params->ith != 0) {
+        return;
+    }
+
     const char * cdata = (const char*)src->data;
     const char * const data_end = cdata + ggml_nbytes(src);
 

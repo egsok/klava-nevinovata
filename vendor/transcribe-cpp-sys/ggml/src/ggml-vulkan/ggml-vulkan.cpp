@@ -16063,8 +16063,32 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
     };
 
     std::vector<ggml_tensor *> new_order;
-    std::vector<bool> used(graph->n_nodes, false);
-    std::set<ggml_tensor *> used_node_set;
+    new_order.reserve(graph->n_nodes);
+    std::vector<uint8_t> used(graph->n_nodes, 0);
+    // Membership only. Deliberately separate from 'used': a node pulled
+    // into the current batch isn't in the committed schedule yet.
+    std::vector<ggml_tensor *> keys(size_t(graph->n_nodes) * 2 + 1);
+    std::vector<ggml_bitset_t> occupied(ggml_bitset_size(keys.size()));
+    ggml_hash_set used_node_set{keys.size(), occupied.data(), keys.data()};
+    constexpr int NUM_TO_CHECK = 20;
+    std::vector<int> current_set;
+    current_set.reserve(NUM_TO_CHECK);
+    // The edges stay fixed while the window slides. 'used' and the fusion
+    // exceptions must still be checked anew on every visit.
+    struct Dependencies { uint32_t known, present; };
+    static_assert(NUM_TO_CHECK <= 32, "dependency mask capacity");
+    std::vector<Dependencies> deps(graph->n_nodes, Dependencies{0, 0});
+    // Keep nodes and edges immutable until the final reorder: cached dependencies rely on both.
+    auto depends = [&](int j, int c) {
+        GGML_ASSERT(j > c && j - c < 32);
+        auto & d = deps[j];
+        const uint32_t bit = 1u << (j-c);
+        if (!(d.known & bit)) {
+            if (is_src_of(graph->nodes[j], graph->nodes[c])) d.present |= bit;
+            d.known |= bit;
+        }
+        return (d.present & bit) != 0;
+    };
 
     int first_unused = 0;
 
@@ -16078,18 +16102,17 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
         return true;
     };
     while (first_unused < graph->n_nodes) {
-        std::vector<int> current_set;
+        current_set.clear();
 
         // Check for fusion patterns and avoid reordering them
         auto const &match_pattern = [&](const std::initializer_list<ggml_op> &pattern, int start) -> bool {
             if (start + (int)pattern.size() <= graph->n_nodes) {
-                bool is_pattern = true;
                 for (size_t j = 0; j < pattern.size(); ++j) {
                     if (graph->nodes[start + j]->op != pattern.begin()[j] || used[start + j]) {
-                        is_pattern = false;
+                        return false;
                     }
                 }
-                return is_pattern;
+                return true;
             }
             return false;
         };
@@ -16098,7 +16121,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
             if (match_pattern(pattern, first_unused)) {
                 for (size_t j = 0; j < pattern.size(); ++j) {
                     new_order.push_back(graph->nodes[first_unused + j]);
-                    used_node_set.insert(graph->nodes[first_unused + j]);
+                    ggml_hash_insert(&used_node_set, graph->nodes[first_unused + j]);
                     used[first_unused + j] = true;
                 }
                 while (first_unused < graph->n_nodes && used[first_unused]) {
@@ -16192,7 +16215,6 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
         // that we support (e.g. RMS_NORM + MUL).
         // This first pass only grabs "real" (non-view nodes). Second pass grabs view nodes.
         // The goal is to not interleave real and view nodes in a way that breaks fusion.
-        const int NUM_TO_CHECK = 20;
         for (int j = first_unused+1; j < std::min(first_unused + NUM_TO_CHECK, graph->n_nodes); ++j) {
             if (used[j]) {
                 continue;
@@ -16228,7 +16250,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
             bool ok = true;
             for (int c = first_unused; c < j; ++c) {
                 if (!used[c] &&
-                    is_src_of(graph->nodes[j], graph->nodes[c]) &&
+                    depends(j, c) &&
                     !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_RMS_NORM && graph->nodes[j]->op == GGML_OP_MUL && empty_or_scheduled_between(c+1, j)) &&
                     !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_UNARY && graph->nodes[j]->op == GGML_OP_MUL && empty_or_scheduled_between(c+1, j)) &&
                     !(j == c+1 && c == current_set.back() && graph->nodes[c]->op == GGML_OP_MUL_MAT && graph->nodes[j]->op == GGML_OP_ADD) &&
@@ -16308,7 +16330,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
                         if (graph->nodes[k]->op == GGML_OP_MUL &&
                             graph->nodes[k]->src[0] == graph->nodes[j] &&
                             // src1 must either be weights or already processed
-                            (graph->nodes[k]->src[1]->op == GGML_OP_NONE || used_node_set.find(graph->nodes[k]->src[1]) != used_node_set.end())) {
+                            (graph->nodes[k]->src[1]->op == GGML_OP_NONE || ggml_hash_contains(&used_node_set, graph->nodes[k]->src[1]))) {
                             current_set.push_back(k);
                             used[k] = true;
                             break;
@@ -16323,7 +16345,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
                         if (graph->nodes[k]->op == GGML_OP_ADD &&
                             graph->nodes[k]->src[0] == graph->nodes[j] &&
                             // src1 must either be weights or already processed
-                            (graph->nodes[k]->src[1]->op == GGML_OP_NONE || used_node_set.find(graph->nodes[k]->src[1]) != used_node_set.end())) {
+                            (graph->nodes[k]->src[1]->op == GGML_OP_NONE || ggml_hash_contains(&used_node_set, graph->nodes[k]->src[1]))) {
                             current_set.push_back(k);
                             used[k] = true;
                             break;
@@ -16353,7 +16375,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
                         }
                         ggml_tensor * other = (mul->src[0] == graph->nodes[j]) ? mul->src[1] : mul->src[0];
                         // the other src must either be weights or already processed
-                        if (!(other->op == GGML_OP_NONE || used_node_set.find(other) != used_node_set.end())) {
+                        if (!(other->op == GGML_OP_NONE || ggml_hash_contains(&used_node_set, other))) {
                             continue;
                         }
                         if (!ggml_vk_can_fuse_unary_mul(graph, j, k)) {
@@ -16378,11 +16400,9 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
                 }
                 bool ok = true;
                 for (int c = first_unused; c < j; ++c) {
-                    bool c_in_current_set = std::find(current_set.begin(), current_set.end(), c) != current_set.end();
                     // skip views whose srcs haven't been processed.
-                    if (!used[c] &&
-                        is_src_of(graph->nodes[j], graph->nodes[c]) &&
-                        !c_in_current_set) {
+                    if (!used[c] && depends(j, c) &&
+                        std::find(current_set.begin(), current_set.end(), c) == current_set.end()) {
                         ok = false;
                         break;
                     }
@@ -16396,7 +16416,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph, 
         // Push the current set into new_order
         for (auto c : current_set) {
             new_order.push_back(graph->nodes[c]);
-            used_node_set.insert(graph->nodes[c]);
+            ggml_hash_insert(&used_node_set, graph->nodes[c]);
             used[c] = true;
         }
         while (first_unused < graph->n_nodes && used[first_unused]) {

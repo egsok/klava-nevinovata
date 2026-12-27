@@ -16,6 +16,13 @@
 #include "transcribe-log.h"
 #include "weights.h"
 
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(__clang__) && !defined(_M_ARM64EC)
+#    include <emmintrin.h>
+#    define GIGAAM_MSVC_SSE2 1
+#else
+#    define GIGAAM_MSVC_SSE2 0
+#endif
+
 #if TRANSCRIBE_HAS_BLAS
 #    ifdef __APPLE__
 #        include <Accelerate/Accelerate.h>
@@ -28,6 +35,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 namespace transcribe::gigaam {
@@ -93,6 +101,31 @@ inline float dot_f32(const float * a, const float * b, int n) {
 
 // out[f] = dot(w, x + f * n) for four frames at once, so each load of w
 // feeds four products. Same per-frame summation order as dot_f32.
+#if GIGAAM_MSVC_SSE2
+// Keep the scalar eight-way reduction tree and do not fuse multiply/add.
+inline void dot4_f32(const float * w, const float * x, int n, float * out) {
+    __m128 lo[4] = {}, hi[4] = {};
+    int j = 0;
+    for (; j + 8 <= n; j += 8) {
+        const __m128 wl = _mm_loadu_ps(w + j);
+        const __m128 wh = _mm_loadu_ps(w + j + 4);
+        for (int f = 0; f < 4; ++f) {
+            const float * p = x + static_cast<size_t>(f) * n + j;
+            lo[f] = _mm_add_ps(lo[f], _mm_mul_ps(wl, _mm_loadu_ps(p)));
+            hi[f] = _mm_add_ps(hi[f], _mm_mul_ps(wh, _mm_loadu_ps(p + 4)));
+        }
+    }
+    for (int f = 0; f < 4; ++f) {
+        float a[4];
+        _mm_storeu_ps(a, _mm_add_ps(lo[f], hi[f]));
+        float sum = (a[0] + a[1]) + (a[2] + a[3]);
+        for (int r = j; r < n; ++r) {
+            sum += w[r] * x[static_cast<size_t>(f) * n + r];
+        }
+        out[f] = sum;
+    }
+}
+#else
 inline void dot4_f32(const float * w, const float * x, int n, float * out) {
     const float * x0    = x;
     const float * x1    = x + n;
@@ -124,6 +157,7 @@ inline void dot4_f32(const float * w, const float * x, int n, float * out) {
     }
 }
 #endif
+#endif
 
 // y = W @ x + b, where W is [out, in] row-major (numpy shape), x is
 // [in], b is [out]. b may be nullptr to skip the add.
@@ -136,12 +170,45 @@ void matvec_add(const float * W, const float * b, const float * x, int out, int 
     }
     cblas_sgemv(CblasRowMajor, CblasNoTrans, out, in_dim, 1.0f, W, in_dim, x, 1, 1.0f, y, 1);
 #else
-    for (int i = 0; i < out; ++i) {
+    int i = 0;
+#if GIGAAM_MSVC_SSE2
+    for (; i + 4 <= out; i += 4) {
+        dot4_f32(x, W + static_cast<size_t>(i) * in_dim, in_dim, y + i);
+        if (b) {
+            for (int k = 0; k < 4; ++k) {
+                y[i + k] = b[i + k] + y[i + k];
+            }
+        }
+    }
+#endif
+    for (; i < out; ++i) {
         const float * row = W + static_cast<size_t>(i) * in_dim;
         y[i]              = ((b != nullptr) ? b[i] : 0.0f) + dot_f32(row, x, in_dim);
     }
 #endif
 }
+
+#if !TRANSCRIBE_HAS_BLAS
+void project_frames(const float * weights, const float * encoded, int frames, int width, int rows, float * dst) {
+    int t = 0;
+#if GIGAAM_MSVC_SSE2
+    for (; t + 4 <= frames; t += 4) {
+        const float * block = encoded + static_cast<size_t>(t) * width;
+        for (int j = 0; j < rows; ++j) {
+            float values[4];
+            dot4_f32(weights + static_cast<size_t>(j) * width, block, width, values);
+            for (int k = 0; k < 4; ++k) {
+                dst[static_cast<size_t>(t + k) * rows + j] = values[k];
+            }
+        }
+    }
+#endif
+    for (; t < frames; ++t) {
+        matvec_add(weights, nullptr, encoded + static_cast<size_t>(t) * width, rows, width,
+                   dst + static_cast<size_t>(t) * rows);
+    }
+}
+#endif
 
 }  // namespace
 
@@ -172,6 +239,18 @@ transcribe_status build_host_decoder_weights(const GigaamWeights & w,
     readback_f32(w.joint.pred_b, out.joint_pred_b);
     readback_f32(w.joint.out_w, out.joint_out_w);
     readback_f32(w.joint.out_b, out.joint_out_b);
+#if defined(TRANSCRIBE_GIGAAM_SCREEN) && GIGAAM_MSVC_SSE2 && !TRANSCRIBE_HAS_BLAS
+    const auto isa = screen::detect();
+#if defined(_M_FP_PRECISE) || defined(_M_FP_STRICT)
+    out.joint_screen.pack(out.joint_out_w, out.joint_out_b,
+                          hp.joint_hidden == screen::width && w.joint.out_w != nullptr && w.joint.out_w->type == GGML_TYPE_Q8_0,
+                          isa);
+#else
+    out.joint_screen.ready = screen::Status::environment;
+#endif
+    log_msg(TRANSCRIBE_LOG_LEVEL_INFO, "gigaam screen: isa=%d ready=%d classes=%d",
+            int(isa), int(out.joint_screen.ready), int(hp.joint_n_classes));
+#endif
     return TRANSCRIBE_OK;
 }
 
@@ -193,18 +272,35 @@ static void lstm_step(const float * x,
                       int           H,
                       float *       h_out,
                       float *       c_out,
-                      float *       scratch_gates) {
+                      float *       scratch_gates,
+                      const float * projected_x = nullptr) {
     // scratch_gates: [4*H]. Compute Wx @ x + Wh @ h_prev + b in place.
 #if TRANSCRIBE_HAS_BLAS
     std::memcpy(scratch_gates, b, static_cast<size_t>(4 * H) * sizeof(float));
     cblas_sgemv(CblasRowMajor, CblasNoTrans, 4 * H, H, 1.0f, Wx, H, x, 1, 1.0f, scratch_gates, 1);
     cblas_sgemv(CblasRowMajor, CblasNoTrans, 4 * H, H, 1.0f, Wh, H, h_prev, 1, 1.0f, scratch_gates, 1);
 #else
+#if GIGAAM_MSVC_SSE2
+#if defined(TRANSCRIBE_GIGAAM_SCREEN)
+    if (projected_x) {
+        screen::rows_avx(Wh, h_prev, projected_x, 4 * H, H, scratch_gates);
+    } else
+#endif
+    for (int i = 0; i < 4 * H; i += 4) {
+        float a[4], h[4];
+        dot4_f32(x, Wx + static_cast<size_t>(i) * H, H, a);
+        dot4_f32(h_prev, Wh + static_cast<size_t>(i) * H, H, h);
+        for (int k = 0; k < 4; ++k) {
+            scratch_gates[i + k] = (b[i + k] + a[k]) + h[k];
+        }
+    }
+#else
     for (int i = 0; i < 4 * H; ++i) {
         const float * wx_row = Wx + static_cast<size_t>(i) * H;
         const float * wh_row = Wh + static_cast<size_t>(i) * H;
         scratch_gates[i]     = b[i] + dot_f32(wx_row, x, H) + dot_f32(wh_row, h_prev, H);
     }
+#endif
 #endif
 
     const float * gi = scratch_gates;
@@ -263,6 +359,13 @@ static int joint_argmax(const HostDecoderWeights & h,
     return best_idx;
 }
 
+struct SpanState {
+    std::vector<float> projection;
+#if defined(TRANSCRIBE_GIGAAM_SCREEN) && GIGAAM_MSVC_SSE2 && !TRANSCRIBE_HAS_BLAS
+    screen::Scratch scratch;
+#endif
+};
+
 // Score consecutive encoder frames while the predictor state is fixed.
 // A blank does not update that state, so the scores stay valid through the
 // first non-blank token. One matrix-vector operation projects the predictor,
@@ -274,16 +377,23 @@ static void joint_argmax_span(const HostDecoderWeights & h,
                               int                        pred_d,
                               int                        joint_h,
                               int                        n_classes,
-                              std::vector<float> &       pred_proj,
+                              SpanState &                state,
                               std::vector<float> &       join,
                               std::vector<float> &       logits,
                               std::vector<int> &         out_tokens) {
-    pred_proj.assign(joint_h, 0.0f);
+    auto & pred_proj = state.projection;
+    if (pred_proj.empty()) {
+        pred_proj.resize(joint_h);
+#if defined(TRANSCRIBE_GIGAAM_SCREEN) && GIGAAM_MSVC_SSE2 && !TRANSCRIBE_HAS_BLAS
+        if (h.joint_screen.ready == screen::Status::ok && joint_h % 4 == 0) {
+            screen::rows_avx(h.joint_pred_w.data(), g_t, h.joint_pred_b.data(), joint_h, pred_d, pred_proj.data());
+        } else
+#endif
+        matvec_add(h.joint_pred_w.data(), h.joint_pred_b.data(), g_t, joint_h, pred_d, pred_proj.data());
+    }
     join.resize(static_cast<size_t>(n_frames) * joint_h);
-    logits.resize(static_cast<size_t>(n_frames) * n_classes);
     out_tokens.resize(n_frames);
 
-    matvec_add(h.joint_pred_w.data(), h.joint_pred_b.data(), g_t, joint_h, pred_d, pred_proj.data());
     for (int t = 0; t < n_frames; ++t) {
         const float * enc_row  = enc_proj + static_cast<size_t>(t) * joint_h;
         float *       join_row = join.data() + static_cast<size_t>(t) * joint_h;
@@ -293,6 +403,15 @@ static void joint_argmax_span(const HostDecoderWeights & h,
         }
     }
 
+#if defined(TRANSCRIBE_GIGAAM_SCREEN) && GIGAAM_MSVC_SSE2 && !TRANSCRIBE_HAS_BLAS && (defined(_M_FP_PRECISE) || defined(_M_FP_STRICT))
+    if (joint_h == screen::width && h.joint_screen.classes == n_classes &&
+        screen::select(h.joint_screen, join.data(), n_frames, state.scratch) == screen::Status::ok) {
+        // Only leading blanks and the first non-blank are consumed.
+        screen::exact(h.joint_screen, h.joint_out_w.data(), join.data(), state.scratch, n_frames, out_tokens.data(), dot_f32);
+        return;
+    }
+#endif
+    logits.resize(static_cast<size_t>(n_frames) * n_classes);
 #if TRANSCRIBE_HAS_BLAS
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, n_frames, n_classes, joint_h, 1.0f, join.data(), joint_h,
                 h.joint_out_w.data(), joint_h, 0.0f, logits.data(), n_classes);
@@ -365,10 +484,20 @@ transcribe_status decode_rnnt_greedy(const HostDecoderWeights & host,
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, T_enc, joint_h, enc_d, 1.0f, encoded, enc_d,
                 host.joint_enc_w.data(), enc_d, 0.0f, enc_proj_all.data(), joint_h);
 #else
-    for (int t = 0; t < T_enc; ++t) {
-        const float * frame = encoded + static_cast<size_t>(t) * enc_d;
-        float *       proj  = enc_proj_all.data() + static_cast<size_t>(t) * joint_h;
-        matvec_add(host.joint_enc_w.data(), nullptr, frame, joint_h, enc_d, proj);
+    int projected = 0;
+#if defined(TRANSCRIBE_GIGAAM_SCREEN) && GIGAAM_MSVC_SSE2
+    const bool wide = host.joint_screen.ready == screen::Status::ok;
+    if (wide) {
+        projected = T_enc / 4 * 4;
+        screen::frames_avx(host.joint_enc_w.data(), encoded, projected, enc_d, joint_h, enc_proj_all.data());
+    }
+    // A token determines only the input term. The recurrent term changes on
+    // every emission and must still be added after rounding b + Wx * embed.
+    std::vector<std::unique_ptr<float[]>> cache(wide && H == screen::width ? n_class : 0);
+#endif
+    if (projected < T_enc) {
+        project_frames(host.joint_enc_w.data(), encoded + static_cast<size_t>(projected) * enc_d,
+                       T_enc - projected, enc_d, joint_h, enc_proj_all.data() + static_cast<size_t>(projected) * joint_h);
     }
 #endif
     for (int t = 0; t < T_enc; ++t) {
@@ -386,7 +515,7 @@ transcribe_status decode_rnnt_greedy(const HostDecoderWeights & host,
     std::vector<float> pred_in(H, 0.0f);  // embed lookup output
     std::vector<float> jh(joint_h, 0.0f);
     std::vector<float> logits(n_class, 0.0f);
-    std::vector<float> span_pred_proj;
+    SpanState          span_state;
     std::vector<float> span_join;
     std::vector<float> span_logits;
     std::vector<int>   span_tokens;
@@ -400,16 +529,25 @@ transcribe_status decode_rnnt_greedy(const HostDecoderWeights & host,
     // unconditional path.
     bool predictor_dirty = true;
 
-    // Speculate over a short span. Consume all leading blank frames, but stop
-    // at the first token because it changes the predictor state. Frames past
-    // the first token are scored for nothing, so the span starts short after
-    // a token and doubles over blank runs (8 -> 32): ~25% less joint work
-    // than a fixed 32 at a token every ~8 frames, identical tokens.
-    constexpr int lookahead_min = 8;
+    // Only the leading blanks and first emitted token of a group are valid.
+    // On MSVC x64 without BLAS, scalar and grouped scores have the same
+    // reduction tree. Include the repeat on the current frame in the group.
+#if GIGAAM_MSVC_SSE2 && !TRANSCRIBE_HAS_BLAS
+    constexpr bool grouped = true;
+#else
+    constexpr bool grouped = false;
+#endif
+    int symbols = 0;
+    bool after_blank_span = false;
+    constexpr int lookahead_min = grouped ? 4 : 8;
     constexpr int lookahead_max = 32;
     int           lookahead     = lookahead_min;
     int           t             = 0;
     while (t < T_enc) {
+        // A fully blank span leaves h_next and its projection unchanged.
+        if (!grouped || predictor_dirty) {
+            span_state.projection.clear();
+        }
         if (predictor_dirty) {
             if (fresh) {
                 std::fill(pred_in.begin(), pred_in.end(), 0.0f);
@@ -417,25 +555,46 @@ transcribe_status decode_rnnt_greedy(const HostDecoderWeights & host,
                 const int prev = out_tokens.back();
                 std::memcpy(pred_in.data(), host.pred_embed.data() + static_cast<size_t>(prev) * H, H * sizeof(float));
             }
+            const float * projected_x = nullptr;
+#if defined(TRANSCRIBE_GIGAAM_SCREEN) && GIGAAM_MSVC_SSE2 && !TRANSCRIBE_HAS_BLAS
+            if (wide) {
+                auto * entry = fresh || cache.empty() ? nullptr : &cache[out_tokens.back()];
+                if (entry && *entry) {
+                    projected_x = entry->get();
+                } else {
+                    if (entry) entry->reset(new float[4 * H]);
+                    float * dst = entry ? entry->get() : gates.data();
+                    screen::rows_avx(host.lstm_Wx[0].data(), pred_in.data(), host.lstm_b[0].data(), 4 * H, H, dst);
+                    projected_x = dst;
+                }
+            }
+#endif
             lstm_step(pred_in.data(), h_cur.data(), c_cur.data(), host.lstm_Wx[0].data(), host.lstm_Wh[0].data(),
-                      host.lstm_b[0].data(), H, h_next.data(), c_next.data(), gates.data());
+                      host.lstm_b[0].data(), H, h_next.data(), c_next.data(), gates.data(), projected_x);
             predictor_dirty = false;
         }
 
         const int span = std::min(lookahead, T_enc - t);
         joint_argmax_span(host, enc_proj_all.data() + static_cast<size_t>(t) * joint_h, h_next.data(), span, H, joint_h,
-                          n_class, span_pred_proj, span_join, span_logits, span_tokens);
+                          n_class, span_state, span_join, span_logits, span_tokens);
 
         int offset = 0;
         while (offset < span && span_tokens[offset] == blank_id) {
             ++offset;
         }
+        if (offset > 0) {
+            symbols = 0;
+        }
         if (offset == span) {
             t += span;
-            lookahead = std::min(2 * lookahead, lookahead_max);
+            if (!grouped || after_blank_span) {
+                lookahead = std::min(2 * lookahead, lookahead_max);
+            }
+            after_blank_span = true;
             continue;
         }
         lookahead = lookahead_min;
+        after_blank_span = false;
 
         // Commit the first token and candidate predictor state at its frame.
         t += offset;
@@ -446,6 +605,17 @@ transcribe_status decode_rnnt_greedy(const HostDecoderWeights & host,
         c_cur           = c_next;
         fresh           = false;
         predictor_dirty = true;
+
+        if (grouped) {
+            // Only the first non-blank is valid. Evaluate this frame again
+            // with the new predictor unless its symbol budget is exhausted.
+            ++symbols;
+            if (max_symbols_per_step > 0 && symbols >= max_symbols_per_step) {
+                ++t;
+                symbols = 0;
+            }
+            continue;
+        }
 
         // A frame may emit more than one token. Continue with scalar scoring
         // on this frame until blank or max_symbols_per_step advances time.

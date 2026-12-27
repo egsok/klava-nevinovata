@@ -172,6 +172,18 @@ add_library(transcribe
     third_party/miniz/miniz.c
 )
 
+# Only the dispatched dot-product kernels may use AVX2. Keep the dispatcher
+# and the rest of the decoder on the conservative instruction set.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND MSVC_VERSION GREATER_EQUAL 1950
+   AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+    target_sources(transcribe PRIVATE arch/gigaam/joint_avx.cpp)
+    set_source_files_properties(arch/gigaam/joint_avx.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2;/fp:precise")
+    target_compile_definitions(transcribe PRIVATE TRANSCRIBE_GIGAAM_SCREEN=1)
+    message(STATUS "GigaAM AVX2 kernels enabled (runtime dispatch, screening needs /fp:precise or /fp:strict, no BLAS)")
+else()
+    message(STATUS "GigaAM AVX2 kernels disabled (requires MSVC x64 19.50+)")
+endif()
+
 target_include_directories(transcribe
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>

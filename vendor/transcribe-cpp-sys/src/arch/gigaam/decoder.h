@@ -7,6 +7,10 @@
 #include <cstdint>
 #include <vector>
 
+#if defined(TRANSCRIBE_GIGAAM_SCREEN) && !TRANSCRIBE_HAS_BLAS && !defined(_M_ARM64EC)
+#    include "joint_screen.h"
+#endif
+
 namespace transcribe::gigaam {
 
 struct GigaamHParams;
@@ -31,6 +35,9 @@ struct HostDecoderWeights {
     std::vector<float>              joint_pred_b;
     std::vector<float>              joint_out_w;
     std::vector<float>              joint_out_b;
+#if defined(TRANSCRIBE_GIGAAM_SCREEN) && !TRANSCRIBE_HAS_BLAS && !defined(_M_ARM64EC)
+    screen::Weights                 joint_screen;
+#endif
     // CTC fields.
     std::vector<float>              ctc_w;  // [n_classes, d_model]
     std::vector<float>              ctc_b;

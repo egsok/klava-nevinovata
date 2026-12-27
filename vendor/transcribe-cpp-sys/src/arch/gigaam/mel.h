@@ -30,6 +30,13 @@ struct GigaamMelFrontend {
     std::vector<float> hann;    // [win_length] periodic
     std::vector<float> mel_fb;  // [n_mels, n_freq] row-major HTK
 
+    struct Fft320 {
+        double leaf_re[25], leaf_im[25];
+        // Stage N uses entries [N/2, N).
+        float re[320], im[320];
+    } fft{};
+    std::vector<int> first, last;
+    void prepare();
     void init(const GigaamHParams & hp, const GigaamWeights & w);
 
     // n_frames for a given audio length under center=False.
