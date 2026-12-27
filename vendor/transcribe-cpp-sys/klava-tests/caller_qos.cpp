@@ -20,7 +20,8 @@ using transcribe::gigaam::CallerQos;
 
 namespace {
 
-int failures = 0;
+constexpr ULONG speed    = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+int             failures = 0;
 
 void set(ULONG control, ULONG state) {
     THREAD_POWER_THROTTLING_STATE s{ THREAD_POWER_THROTTLING_CURRENT_VERSION, control, state };
@@ -43,8 +44,6 @@ void expect(const char * what, ULONG control, ULONG state) {
 }  // namespace
 
 int main() {
-    constexpr ULONG speed = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
-
     expect("fresh thread", 0, 0);
     {
         const CallerQos off(false);

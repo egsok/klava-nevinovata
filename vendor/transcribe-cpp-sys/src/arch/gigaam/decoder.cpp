@@ -31,6 +31,12 @@
 #    endif
 #endif
 
+#if defined(TRANSCRIBE_GIGAAM_REQUIRE_SCREEN) && \
+    !(defined(TRANSCRIBE_GIGAAM_SCREEN) && GIGAAM_MSVC_SSE2 && !TRANSCRIBE_HAS_BLAS && \
+      (defined(_M_FP_PRECISE) || defined(_M_FP_STRICT)))
+#    error "GigaAM class screening is required but this build would silently leave it out"
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

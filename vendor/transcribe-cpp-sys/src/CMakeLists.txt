@@ -182,7 +182,15 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND MSVC_VERSION GREATER_EQUAL 1950
    AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
     target_sources(transcribe PRIVATE arch/gigaam/joint_avx.cpp)
     set_source_files_properties(arch/gigaam/joint_avx.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2;/fp:precise")
+    # The screening bound is proven for precise float semantics only, so
+    # decoder.cpp turns it off unless MSVC says so. /fp:precise is the default,
+    # but _M_FP_PRECISE exists only when the flag is spelled out, and the Cargo
+    # build does not pass it.
+    set_source_files_properties(arch/gigaam/decoder.cpp PROPERTIES COMPILE_OPTIONS "/fp:precise")
     target_compile_definitions(transcribe PRIVATE TRANSCRIBE_GIGAAM_SCREEN=1)
+    if(TRANSCRIBE_GIGAAM_REQUIRE_AVX2)
+        target_compile_definitions(transcribe PRIVATE TRANSCRIBE_GIGAAM_REQUIRE_SCREEN=1)
+    endif()
     message(STATUS "GigaAM AVX2 kernels enabled (runtime dispatch, screening needs /fp:precise or /fp:strict, no BLAS)")
 elseif(TRANSCRIBE_GIGAAM_REQUIRE_AVX2)
     message(FATAL_ERROR "GigaAM AVX2 kernels are required (TRANSCRIBE_GIGAAM_REQUIRE_AVX2) but need MSVC x64 19.50+; "
