@@ -24,6 +24,10 @@ sudo xattr -dr com.apple.quarantine /Applications/klava-nevinovata.app
 
 Терминал попросит пароль от Mac; символы при вводе не отображаются. После обновления macOS может заново запросить разрешения на микрофон и Универсальный доступ — выдайте их ещё раз.
 
+### Исходный код и лицензия
+
+Приложение распространяется под GPL-3.0-or-later. Исходный код этой версии — [тег v{{VERSION}}](https://github.com/egsok/klava-nevinovata/tree/v{{VERSION}}), лицензии сторонних компонентов и ссылки на их исходный код — в [THIRD-PARTY.txt](https://github.com/egsok/klava-nevinovata/blob/v{{VERSION}}/src-tauri/resources/licenses/THIRD-PARTY.txt).
+
 ## 📦 Which file to download
 
 The files are below, under **Assets**. You need just one:
@@ -49,3 +53,7 @@ sudo xattr -dr com.apple.quarantine /Applications/klava-nevinovata.app
 ```
 
 Terminal asks for your Mac password; nothing is shown while you type it. After an update, macOS may ask for Microphone and Accessibility permissions again — grant them once more.
+
+### Source code and license
+
+The app is licensed under GPL-3.0-or-later. The source code of this version is at [tag v{{VERSION}}](https://github.com/egsok/klava-nevinovata/tree/v{{VERSION}}), the licenses of third-party components and links to their source code are in [THIRD-PARTY.txt](https://github.com/egsok/klava-nevinovata/blob/v{{VERSION}}/src-tauri/resources/licenses/THIRD-PARTY.txt).

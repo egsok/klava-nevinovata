@@ -27,7 +27,15 @@ include the source code of those libraries. All other GPL obligations remain
 in effect. This permission grants no rights to Microsoft's software, which
 remains subject to Microsoft's own license terms.
 
-Third-party components keep their own licenses.
+Third-party components keep their own licenses. They are listed in
+src-tauri/resources/licenses/THIRD-PARTY.txt in the source distribution and in
+THIRD-PARTY.txt alongside this notice in binary distributions.
+
+The source code of each release is at
+https://github.com/egsok/klava-nevinovata under the tag of its version. The
+exact versions of its dependencies are in src-tauri/Cargo.lock and bun.lock,
+their source code is available from crates.io, npmjs.com and the repositories
+named there. Build instructions are in BUILD.md.
 
 Copyright and branding: the application artwork distributed as part of this
 program is covered by GPL-3.0-or-later, except where a separate third-party

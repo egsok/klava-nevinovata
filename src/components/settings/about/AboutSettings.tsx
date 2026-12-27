@@ -12,7 +12,11 @@ import { AppLanguageSelector } from "../AppLanguageSelector";
 import { ShowWhatsNewOnUpdate } from "../ShowWhatsNewOnUpdate";
 import { ThemeSelector } from "../ThemeSelector";
 import { LogDirectory } from "../debug";
-import { REPO_URL, TELEGRAM_URL_ABOUT } from "@/lib/constants/brand";
+import {
+  LICENSE_URL,
+  REPO_URL,
+  TELEGRAM_URL_ABOUT,
+} from "@/lib/constants/brand";
 
 export const AboutSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -43,6 +47,19 @@ export const AboutSettings: React.FC = () => {
             <span className="font-mono">v{version} · </span>
             {t("settings.about.brand.tagline")}
           </div>
+          {/* Names and the license identifier are the same in every language. */}
+          {/* eslint-disable i18next/no-literal-string */}
+          <div className="text-xs text-mid-gray mt-1">
+            © 2026 Egor Sokolov · Handy © 2025 CJ Pais ·{" "}
+            <button
+              type="button"
+              className="underline cursor-pointer"
+              onClick={() => openUrl(LICENSE_URL)}
+            >
+              GPL-3.0-or-later
+            </button>
+          </div>
+          {/* eslint-enable i18next/no-literal-string */}
         </div>
       </div>
 
