@@ -552,7 +552,8 @@ pub struct AppSettings {
         deserialize_with = "deserialize_transcribe_gpu_device"
     )]
     pub transcribe_gpu_device: Option<String>,
-    #[serde(default)]
+    /// Keeps the end of the last word when the key is released a little early.
+    #[serde(default = "default_extra_recording_buffer_ms")]
     pub extra_recording_buffer_ms: u64,
     #[serde(default = "default_vad_enabled")]
     pub vad_enabled: bool,
@@ -640,6 +641,10 @@ fn default_overlay_style() -> OverlayStyle {
     return OverlayStyle::None;
     #[cfg(not(target_os = "linux"))]
     return OverlayStyle::Live;
+}
+
+fn default_extra_recording_buffer_ms() -> u64 {
+    100
 }
 
 fn default_vad_enabled() -> bool {
@@ -1082,7 +1087,7 @@ pub fn get_default_settings() -> AppSettings {
         chinese_script: default_chinese_script(),
         transcribe_accelerator: TranscribeAcceleratorSetting::default(),
         transcribe_gpu_device: default_transcribe_gpu_device(),
-        extra_recording_buffer_ms: 0,
+        extra_recording_buffer_ms: default_extra_recording_buffer_ms(),
         vad_enabled: default_vad_enabled(),
         vad_backend: VadBackend::default(),
         long_form_chunking: default_long_form_chunking(),
@@ -2429,6 +2434,19 @@ mod tests {
         let out = format!("{:?}", map);
         assert!(!out.contains("secret"));
         assert!(out.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn recording_buffer_defaults_to_100_ms_but_a_saved_zero_stays() {
+        assert_eq!(get_default_settings().extra_recording_buffer_ms, 100);
+
+        let without_key: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(without_key.extra_recording_buffer_ms, 100);
+
+        // Someone may have turned the buffer off on purpose.
+        let saved_zero: AppSettings =
+            serde_json::from_value(serde_json::json!({ "extra_recording_buffer_ms": 0 })).unwrap();
+        assert_eq!(saved_zero.extra_recording_buffer_ms, 0);
     }
 
     #[test]
