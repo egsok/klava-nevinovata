@@ -296,6 +296,15 @@ jobs:
           #     statically linking libomp.
           echo "TRANSCRIBE_CMAKE_ARGS=-DGGML_NATIVE=OFF -DGGML_OPENMP=OFF" >> $env:GITHUB_ENV
 
+      # The GigaAM decoder kernels need MSVC 19.50+. With an older toolset the
+      # app still works and passes every text check, only several times slower,
+      # so make the build itself fail instead of shipping that.
+      # This replaces the value from .cargo/config.toml, hence the BLAS flag.
+      - name: Require GigaAM AVX2 kernels (Windows x64)
+        if: contains(inputs.platform, 'windows') && !contains(inputs.target, 'aarch64')
+        shell: pwsh
+        run: Add-Content $env:GITHUB_ENV "TRANSCRIBE_CMAKE_ARGS=-DTRANSCRIBE_USE_SYSTEM_BLAS=OFF -DTRANSCRIBE_GIGAAM_REQUIRE_AVX2=ON"
+
       # Bundle the VC++ runtime app-local so Handy starts on machines without a
       # current Microsoft redistributable. build.rs stages DLLs from these dirs
       # into transcribe-libs/, using the same VS install that compiled the code.

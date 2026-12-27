@@ -45,12 +45,14 @@ struct GigaamMelFrontend {
 
     // Compute log-mel. Output is row-major [n_mels, n_frames].
     // n_threads controls frame FFT parallelism; <= 0 uses the affinity-aware
-    // project default.
+    // project default. keep_fast also shields the worker threads from Windows
+    // EcoQoS, see caller_qos.h.
     transcribe_status compute(const float *        pcm,
                               size_t               n_samples,
                               std::vector<float> & out_mel,
                               int &                out_n_frames,
-                              int                  n_threads = 0) const;
+                              int                  n_threads = 0,
+                              bool                 keep_fast = false) const;
 };
 
 }  // namespace transcribe::gigaam

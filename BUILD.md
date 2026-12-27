@@ -23,8 +23,11 @@ This guide covers how to set up the development environment and build klava-nevi
 
 #### Windows
 
-- Microsoft C++ Build Tools: Visual Studio 2019/2022 with C++ development
-  tools, or Visual Studio Build Tools 2019/2022
+- Microsoft C++ Build Tools with C++ development tools, MSVC 14.50 (compiler
+  19.50) or newer: Visual Studio 2026 or its Build Tools. Visual Studio
+  2019/2022 also builds a working app, but silently leaves out the AVX2 part of
+  the fast GigaAM decoder. To make such a build fail instead, set
+  `TRANSCRIBE_CMAKE_ARGS=-DTRANSCRIBE_GIGAAM_REQUIRE_AVX2=ON`, as CI does.
 - [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) from LunarG — required to
   build the Vulkan GPU backend (`vulkan-shaders-gen` needs the SDK's headers
   and `glslc`):

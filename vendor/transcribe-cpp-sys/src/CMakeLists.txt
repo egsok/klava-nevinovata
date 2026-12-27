@@ -172,6 +172,10 @@ add_library(transcribe
     third_party/miniz/miniz.c
 )
 
+# A release must not lose the fast decoder because of an older compiler: text
+# stays correct without it, so nothing else would show the loss.
+option(TRANSCRIBE_GIGAAM_REQUIRE_AVX2 "Fail the configure step when the GigaAM AVX2 kernels cannot be built" OFF)
+
 # Only the dispatched dot-product kernels may use AVX2. Keep the dispatcher
 # and the rest of the decoder on the conservative instruction set.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND MSVC_VERSION GREATER_EQUAL 1950
@@ -180,6 +184,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND MSVC_VERSION GREATER_EQUAL 1950
     set_source_files_properties(arch/gigaam/joint_avx.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2;/fp:precise")
     target_compile_definitions(transcribe PRIVATE TRANSCRIBE_GIGAAM_SCREEN=1)
     message(STATUS "GigaAM AVX2 kernels enabled (runtime dispatch, screening needs /fp:precise or /fp:strict, no BLAS)")
+elseif(TRANSCRIBE_GIGAAM_REQUIRE_AVX2)
+    message(FATAL_ERROR "GigaAM AVX2 kernels are required (TRANSCRIBE_GIGAAM_REQUIRE_AVX2) but need MSVC x64 19.50+; "
+                        "found ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} ${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}")
 else()
     message(STATUS "GigaAM AVX2 kernels disabled (requires MSVC x64 19.50+)")
 endif()

@@ -7,6 +7,7 @@
 
 #include "mel.h"
 
+#include "caller_qos.h"
 #include "ggml-backend.h"
 #include "ggml.h"
 #include "transcribe-batch-util.h"
@@ -160,7 +161,8 @@ transcribe_status GigaamMelFrontend::compute(const float *        pcm,
                                              size_t               n_samples,
                                              std::vector<float> & out_mel,
                                              int &                out_n_frames,
-                                             int                  n_threads) const {
+                                             int                  n_threads,
+                                             bool                 keep_fast) const {
     if (pcm == nullptr) {
         return TRANSCRIBE_ERR_INVALID_ARG;
     }
@@ -182,6 +184,7 @@ transcribe_status GigaamMelFrontend::compute(const float *        pcm,
     const int n_workers = std::max(1, std::min(n_frames, n_threads));
     const Fft320 * table = n_fft == 320 ? &fft : nullptr;
     auto      worker    = [&](int worker_id) {
+        const CallerQos qos(keep_fast);
         // Each worker reuses its FFT scratch buffers across assigned frames.
         std::vector<float> fft_in(2 * n_fft);
         std::vector<float> fft_out(8 * n_fft);

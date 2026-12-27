@@ -597,9 +597,10 @@ transcribe_status run(transcribe_session *          session,
 
     transcribe::debug::init();
 
-#if defined(_WIN32) && _WIN32_WINNT >= 0x0602 && defined(THREAD_POWER_THROTTLING_EXECUTION_SPEED) && defined(THREAD_POWER_THROTTLING_CURRENT_VERSION)
-    const CallerQos caller_qos(gm->plan.primary_kind == BackendKind::Vulkan && gm->hparams.encoder_kind == EncoderKind::Zapformer);
-#endif
+    // The GPU graph is driven from this thread and the decoder runs on it, so
+    // a slow core here delays the whole call.
+    const bool      keep_fast = gm->plan.primary_kind == BackendKind::Vulkan && gm->hparams.encoder_kind == EncoderKind::Zapformer;
+    const CallerQos caller_qos(keep_fast);
 
     // Mel acquisition: the family mel (HTK + power=2 + log-clamp +
     // center=False + periodic Hann). The env-var injection is a debug knob
@@ -616,7 +617,7 @@ transcribe_status run(transcribe_session *          session,
     }
 #endif
     if (!mel_from_ref) {
-        if (auto st = gm->mel.compute(pcm, static_cast<size_t>(n_samples), gc->mel_buf, mel_n_frames, gc->n_threads);
+        if (auto st = gm->mel.compute(pcm, static_cast<size_t>(n_samples), gc->mel_buf, mel_n_frames, gc->n_threads, keep_fast);
             st != TRANSCRIBE_OK) {
             return st;
         }

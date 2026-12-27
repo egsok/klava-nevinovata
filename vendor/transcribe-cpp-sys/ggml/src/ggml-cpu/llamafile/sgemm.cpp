@@ -2088,7 +2088,7 @@ class tinyBLAS_Q0_AVX {
         // Only a single Q8_0 matrix after packing can share this counter.
         // It starts at nth before the packing barrier. The 4x1 tail stays static.
         const int64_t batch = 16;
-        const bool dynamic = RN == 2 && m0 == 0 && n0 == 0 && queue && nth > 1 && batch > 0 &&
+        const bool dynamic = RN == 2 && m0 == 0 && n0 == 0 && queue && nth > 1 &&
                              (tiles - 1) / batch >= nth && (tiles - 1) / batch < INT32_MAX - nth;
         const int64_t duty = dynamic ? batch : (tiles + nth - 1) / nth;
         if (duty == 0) return;

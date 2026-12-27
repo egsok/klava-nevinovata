@@ -6,9 +6,11 @@ on:
     branches: [main]
     paths:
       - "src-tauri/**"
+      - "vendor/**"
   pull_request:
     paths:
       - "src-tauri/**"
+      - "vendor/**"
 
 concurrency:
   group: test-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -36,3 +38,20 @@ jobs:
       - name: Run Rust tests
         working-directory: src-tauri
         run: cargo test
+
+  # The patched matrix queues and the thread QoS exist only in MSVC builds.
+  engine-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test the fork's engine patches
+        shell: pwsh
+        run: |
+          $build = "$env:RUNNER_TEMP/engine-tests"
+          cmake -S vendor/transcribe-cpp-sys/klava-tests -B $build -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build $build --config Release --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir $build -C Release --output-on-failure
+          exit $LASTEXITCODE
