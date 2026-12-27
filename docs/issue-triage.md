@@ -18,13 +18,13 @@ Check against the code of the latest published release, not the default branch. 
 
 ## Classification
 
-| Result | When | Action |
-|---|---|---|
-| `upstream` | The same code or behaviour exists in Handy. A Handy issue or PR may already exist | Reply with a link to the existing Handy issue/PR or to Handy's form. Close after the GO |
-| fork | The cause is in fork-specific code (list below) or only reproduces in the fork | Keep it open and add a line to `TASKS.md` |
-| `needs-info` | The cause can't be determined | Ask for specific log lines and settings, and for nothing personal |
-| `idea` | A feature request specific to the fork | Thank them and keep it open without promises. A general idea goes to Handy Ideas |
-| FYI / duplicate | No request, or already tracked | Thank them, link the related issue, close after the GO |
+| Result          | When                                                                              | Action                                                                                  |
+| --------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `upstream`      | The same code or behaviour exists in Handy. A Handy issue or PR may already exist | Reply with a link to the existing Handy issue/PR or to Handy's form. Close after the GO |
+| fork            | The cause is in fork-specific code (list below) or only reproduces in the fork    | Keep it open and add a line to `TASKS.md`                                               |
+| `needs-info`    | The cause can't be determined                                                     | Ask for specific log lines and settings, and for nothing personal                       |
+| `idea`          | A feature request specific to the fork                                            | Thank them and keep it open without promises. A general idea goes to Handy Ideas        |
+| FYI / duplicate | No request, or already tracked                                                    | Thank them, link the related issue, close after the GO                                  |
 
 The author's answer to "Does it happen in Handy?" is a hint, not proof. Check the code.
 
