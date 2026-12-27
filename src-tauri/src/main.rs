@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Includes MIT-licensed code from Handy. Additional permission under GNU GPL
+// version 3 section 7 for the Microsoft Visual C++ runtime: see NOTICE.
+
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

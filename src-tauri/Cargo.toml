@@ -4,7 +4,7 @@ version = "0.10.3-3"
 description = "klava-nevinovata"
 authors = ["cjpais"]
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-or-later"
 default-run = "handy"
 
 [profile.dev]

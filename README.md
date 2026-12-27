@@ -142,4 +142,8 @@ Other open experiments:
 
 ## License
 
-MIT, inherited from cjpais/Handy — see [LICENSE](LICENSE). Original work © cjpais and contributors. Fork changes © 2026 Egor Sokolov.
+The application as a whole is licensed under [GPL-3.0-or-later](LICENSE). You can use it for free, including at work, change it and share it. If you distribute the app or your own version, give the recipients its complete source code under the GPL. Changes you keep to yourself don't have to be published. Fork changes © 2026 Egor Sokolov.
+
+Code taken from Handy, © CJ Pais and contributors, remains under the [MIT License](LICENSES/MIT-Handy.txt). Fork versions up to and including 0.10.3-3 were released under MIT and stay under it.
+
+The Klava name and logo may not be used as branding for another product. Modified versions must be clearly identified and must not be presented as official releases. Details are in [NOTICE](NOTICE).

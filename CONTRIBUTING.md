@@ -39,4 +39,4 @@ Don't report vulnerabilities in a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Forking and building
 
-The code is MIT-licensed, you are free to fork it. Build instructions are in [BUILD.md](BUILD.md).
+The code is licensed under GPL-3.0-or-later. You are free to fork it under the license terms and the rules for identifying modified versions in [NOTICE](NOTICE). Build instructions are in [BUILD.md](BUILD.md).

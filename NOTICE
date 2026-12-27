@@ -1,0 +1,39 @@
+klava-nevinovata
+Copyright (c) 2026 Egor Sokolov
+
+klava-nevinovata is a fork of Handy (https://github.com/cjpais/Handy),
+Copyright (c) 2025 CJ Pais and contributors, used under the MIT License.
+The Handy license text and copyright notice are provided in
+LICENSES/MIT-Handy.txt in the source distribution and in MIT-Handy.txt
+alongside this notice in binary distributions. They continue to apply to the
+Handy code included here.
+
+klava-nevinovata as a whole, including the fork's own changes, is free
+software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either
+version 3 of the License, or (at your option) any later version. It comes
+WITHOUT ANY WARRANTY. See LICENSE in the source distribution, or GPL-3.0.txt
+alongside this notice in binary distributions, for the full text.
+
+Versions up to and including 0.10.3-3 were released under the MIT License and
+remain available under it.
+
+Additional permission under GNU GPL version 3 section 7: for material in this
+program over which Egor Sokolov has authority to grant this permission, you
+may link or combine this program or a modified version with the Microsoft
+Visual C++ runtime libraries (msvcp140*.dll, vcruntime140*.dll and
+vcomp140.dll) and convey the resulting work. The Corresponding Source need not
+include the source code of those libraries. All other GPL obligations remain
+in effect. This permission grants no rights to Microsoft's software, which
+remains subject to Microsoft's own license terms.
+
+Third-party components keep their own licenses.
+
+Copyright and branding: the application artwork distributed as part of this
+program is covered by GPL-3.0-or-later, except where a separate third-party
+license is identified. No rights under trademark law are granted to use the
+names "klava-nevinovata", "Klava" or "Клава не виновата", or the project's
+logo, as branding for another product. Modified versions must be clearly
+identified as modified and must not misrepresent their origin or imply
+endorsement by this project. This does not restrict truthful attribution or
+rights otherwise permitted by applicable law.
