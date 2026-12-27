@@ -1048,7 +1048,7 @@ pub fn run(cli_args: CliArgs) {
 
             // Create main window programmatically so we can set data_directory
             // for portable mode (redirects WebView2 cache to portable Data dir)
-            let title = display_name(&get_settings(&app_handle).app_language);
+            let title = display_name(&get_settings(app.handle()).app_language);
             let mut win_builder =
                 tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("/".into()))
                     .title(title)
