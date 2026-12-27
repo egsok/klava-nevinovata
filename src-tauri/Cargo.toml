@@ -217,6 +217,10 @@ tao-macros = { git = "https://github.com/cjpais/tao", rev = "c3bee28c1d446d95f08
 # The 0.8.3-line transcribe-rs / whisper-rs-sys fork patches are obsolete here:
 # on v0.9.x whisper runs via the transcribe-cpp crate.
 handy-keys = { path = "../vendor/handy-keys" }
+# transcribe-cpp-sys: vendored 0.6.0 + GigaAM/ggml speed patches. The safe
+# transcribe-cpp wrapper still comes from crates.io. See
+# vendor/transcribe-cpp-sys/LOCAL-PATCHES.md before updating the engine.
+transcribe-cpp-sys = { path = "../vendor/transcribe-cpp-sys" }
 
 [dev-dependencies]
 tempfile = "3"
