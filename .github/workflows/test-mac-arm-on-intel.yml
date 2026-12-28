@@ -1,0 +1,87 @@
+name: Test Apple Silicon build on Intel
+
+# Trial only. Builds the arm64 app on an Intel Mac, compares it with the arm64
+# package of the 0.10.3-4 candidate and starts it on real Apple Silicon.
+# Nothing is published.
+on:
+  push:
+    branches: ["test/mac-arm-on-intel"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: test-mac-arm-on-intel
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: macos-26-intel
+      target: aarch64-apple-darwin
+      build-args: "--target aarch64-apple-darwin -- --locked"
+      candidate-group: mac-arm
+      ref: ${{ github.sha }}
+      no-cache: true
+
+  compare:
+    needs: build
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-mac-arm
+          path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-mac-arm
+          path: ref
+          run-id: 52195135926
+          github-token: ${{ github.token }}
+      - name: Describe both apps
+        run: |
+          for side in new ref; do
+            mkdir "$side-app"
+            tar -xzf $side/*.app.tar.gz -C "$side-app"
+            app="$side-app/klava-nevinovata.app"
+            bin="$app/Contents/MacOS/handy"
+            {
+              echo "archs: $(lipo -archs "$bin")"
+              otool -l "$bin" | grep -A4 LC_BUILD_VERSION | grep -E "platform|minos|sdk"
+              echo "libraries:"
+              otool -L "$bin" | tail -n +2 | sed 's/ (.*, weak)/ weak/; s/ (.*)//' | sort
+              echo "signature:"
+              codesign -dvv "$app" 2>&1 | grep -E "Signature|flags|Format" || true
+              codesign --verify --deep "$app" 2>&1 && echo "verify ok" || echo "verify failed"
+              echo "files:"
+              (cd "$app" && find . -type f | sort)
+            } > "$side.txt"
+            otool -tv "$bin" | awk '{print $2}' | grep -E '^(sdot|udot|smmla|fmla|fmlal|bfmmla|fcvtl)(\.|$)' | sort | uniq -c > "$side-simd.txt"
+            stat -f "%z bytes" "$bin"
+          done
+          echo "=== new"; cat new.txt new-simd.txt
+          echo "=== reference"; cat ref-simd.txt
+          echo "=== difference (reference < > new)"
+          diff ref.txt new.txt && echo "no difference"
+          test "$(lipo -archs new-app/klava-nevinovata.app/Contents/MacOS/handy)" = arm64
+          grep -q "FoundationModels.* weak" new.txt
+
+  start:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-mac-arm
+          path: new
+      - name: Start the app without a window
+        run: |
+          uname -m
+          tar -xzf new/*.app.tar.gz
+          codesign --verify --deep klava-nevinovata.app && echo "signature ok" || echo "signature check failed"
+          ./klava-nevinovata.app/Contents/MacOS/handy --version || true
+          ./klava-nevinovata.app/Contents/MacOS/handy --list-devices
