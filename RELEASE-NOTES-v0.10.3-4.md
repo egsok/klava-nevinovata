@@ -2,7 +2,7 @@
 
 ### GigaAM стала быстрее на Windows
 
-**GigaAM v4** и **GigaAM Multilingual v2** (обе версии, в том числе ru+en) распознают быстрее, чем в 0.10.3-3. На видеокарте RTX 5070 Ti короткие диктовки до 30 секунд ускорились примерно в 3,5 раза на v4 и в 5,5 раза на Multilingual v2 ru+en, на длинных записях выигрыш ещё больше. На процессоре i9-14900K обе модели быстрее примерно в 1,3 раза, на коротких диктовках прирост может быть меньше. Текст на 41 проверочной записи совпал с прежним. На другом железе выигрыш может отличаться.
+**GigaAM v4** и **GigaAM Multilingual v2** (обе версии, в том числе ru+en) распознают быстрее, чем в 0.10.3-3. На видеокарте RTX 5070 Ti Multilingual v2 ru+en ускорилась примерно в 6 раз, v4 — примерно в 4, на длинных записях выигрыш ещё больше. На процессоре i9-14900K обе модели быстрее примерно в 1,3 раза, на коротких диктовках прирост может быть меньше. Текст на 41 проверочной записи совпал с прежним. На другом железе выигрыш может отличаться.
 
 Скорость измерена только на Windows, для macOS и Linux замеров нет.
 
@@ -34,7 +34,7 @@
 
 ### GigaAM is faster on Windows
 
-**GigaAM v4** and **GigaAM Multilingual v2** (both variants, including ru+en) transcribe faster than in 0.10.3-3. On an RTX 5070 Ti, short dictations of up to 30 seconds are about 3.5 times faster with v4 and 5.5 times faster with Multilingual v2 ru+en; long recordings gain even more. On an i9-14900K processor both models are about 1.3 times faster; short dictations may gain less. The text of 41 test recordings matched the previous version. Your gain may differ on other hardware.
+**GigaAM v4** and **GigaAM Multilingual v2** (both variants, including ru+en) transcribe faster than in 0.10.3-3. On an RTX 5070 Ti, Multilingual v2 ru+en is about 6 times faster and v4 about 4 times faster; long recordings gain even more. On an i9-14900K processor both models are about 1.3 times faster; short dictations may gain less. The text of 41 test recordings matched the previous version. Your gain may differ on other hardware.
 
 Speed was measured on Windows only; there are no figures for macOS and Linux.
 
