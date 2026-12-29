@@ -4,7 +4,7 @@
 
 **GigaAM v4** и **GigaAM Multilingual v2** (обе версии, в том числе ru+en) распознают быстрее, чем в 0.10.3-3. На видеокарте RTX 5070 Ti короткие диктовки до 30 секунд ускорились примерно в 3,5 раза на v4 и в 5,5 раза на Multilingual v2 ru+en, на длинных записях выигрыш ещё больше. На процессоре i9-14900K обе модели быстрее примерно в 1,3 раза, на коротких диктовках прирост может быть меньше. Текст на 41 проверочной записи совпал с прежним. На другом железе выигрыш может отличаться.
 
-Замер сделан только на Windows. На macOS и Linux скорость не мерили.
+Скорость измерена только на Windows, для macOS и Linux замеров нет.
 
 ### Конец последнего слова
 
@@ -24,7 +24,7 @@
 - Если речь не распознана, в **Истории** так и написано. Раньше там стояло сообщение об ошибке.
 - Детектор речи загружается при запуске, чтобы не терялось начало первой диктовки.
 - В русском интерфейсе окно и значок в трее называются «Клава», в остальных — Klava. Имена файлов и папок прежние.
-- В мастере первого запуска появился наш маскот.
+- В мастере первого запуска новый маскот.
 
 ### Новая лицензия
 
@@ -36,7 +36,7 @@
 
 **GigaAM v4** and **GigaAM Multilingual v2** (both variants, including ru+en) transcribe faster than in 0.10.3-3. On an RTX 5070 Ti, short dictations of up to 30 seconds are about 3.5 times faster with v4 and 5.5 times faster with Multilingual v2 ru+en; long recordings gain even more. On an i9-14900K processor both models are about 1.3 times faster; short dictations may gain less. The text of 41 test recordings matched the previous version. Your gain may differ on other hardware.
 
-We measured Windows only. Speed on macOS and Linux was not measured.
+Speed was measured on Windows only; there are no figures for macOS and Linux.
 
 ### The end of the last word
 
@@ -56,7 +56,7 @@ If your setting was 0, the app raises it to 100 ms once. Other values stay as th
 - When no speech was recognized, **History** says so. Previously it showed an error message.
 - The voice detector loads at startup, so the beginning of the first dictation isn't lost.
 - The window and tray icon are named "Клава" in the Russian interface and "Klava" in all others. File and folder names are unchanged.
-- First-run setup now features our own mascot.
+- First-run setup has a new mascot.
 
 ### New license
 
